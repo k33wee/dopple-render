@@ -1,0 +1,17 @@
+[package]
+name = "cosmic-tablet-applet"
+version = "0.1.0"
+edition = "2021"
+description = "Minimal native COSMIC applet for desktop screen mirroring"
+
+[dependencies]
+once_cell = "1"
+rust-embed = "8.11.0"
+tracing = "0.1"
+env_logger = "0.10.2"
+log = "0.4.29"
+ashpd = "0.7"
+pipewire = "0.9"
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", features = ["applet-token"], default-features = false }
+
+# iced is provided by libcosmic and should NOT be added here!
