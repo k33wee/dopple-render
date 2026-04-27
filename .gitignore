@@ -1,26 +1,25 @@
- # macOS
- .DS_Store
+# macOS
+.DS_Store
 
- # Rust / Cargo build artifacts
- /target/
+# Rust / Cargo build artifacts
+target/
 
- # IDE/editor settings
- .idea/
- .vscode/
+# IDE/editor settings
+.idea/
+.vscode/
 
- # Temporary and backup files
- *~
- *.swp
- *.swo
- *.bak
- *.tmp
- *.temp
+# Temporary and backup files
+*~
+*.swp
+*.swo
+*.bak
+*.tmp
+*.temp
 
- # Logs and reports
- *.log
+# Logs and reports
+*.log
 
- # Miscellaneous
- Pasted Image.png
- Thumbs.db
+# Miscellaneous
+Pasted Image.png
+Thumbs.db
 
- target/
