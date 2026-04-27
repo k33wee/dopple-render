@@ -26,6 +26,8 @@ pub struct AppModel {
     sharing_pid: Option<u32>,
     // Port on localhost where the stream is served
     sharing_port: Option<u16>,
+    // Token to restore screencast session
+    restore_token: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -33,8 +35,8 @@ pub enum Message {
     StartMirror,
     StopMirror,
     OpenBrowser,
-    // (info, port, pid)
-    MirrorReady(Result<(String, Option<u16>, Option<u32>), String>),
+    // (info, port, pid, restore_token)
+    MirrorReady(Result<(String, Option<u16>, Option<u32>, Option<String>), String>),
     Surface(cosmic::surface::Action),
 }
 
@@ -48,6 +50,7 @@ impl Default for AppModel {
             status: None,
             sharing_pid: None,
             sharing_port: None,
+            restore_token: None,
         }
     }
 }
@@ -77,6 +80,7 @@ impl cosmic::Application for AppModel {
                 status: None,
                 sharing_pid: None,
                 sharing_port: None,
+                restore_token: None,
             },
             Task::none(),
         )
@@ -88,9 +92,10 @@ impl cosmic::Application for AppModel {
             Message::StartMirror => {
                 self.capturing = true;
                 self.status = None;
+                let token = self.restore_token.clone();
                 // Spawn an async task that will return a libcosmic Action wrapping our Message
                 return cosmic::task::future(async move {
-                    cosmic::action::app(Message::MirrorReady(request_screencast().await))
+                    cosmic::action::app(Message::MirrorReady(request_screencast(token).await))
                 });
             }
             Message::Surface(cosmic::surface::Action::DestroyPopup(id)) => {
@@ -106,13 +111,16 @@ impl cosmic::Application for AppModel {
             Message::Surface(a) => {
                 return cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(a)));
             }
-            Message::MirrorReady(Ok((info, port, pid))) => {
+            Message::MirrorReady(Ok((info, port, pid, token))) => {
                 // The async task completed and may have started an external server.
                 self.capturing = false;
                 self.error = None;
                 self.status = Some(info);
                 self.sharing_port = port;
                 self.sharing_pid = pid;
+                if token.is_some() {
+                    self.restore_token = token;
+                }
                 Task::none()
             }
             Message::MirrorReady(Err(e)) => {
@@ -275,7 +283,7 @@ impl cosmic::Application for AppModel {
 }
 
 // Async screencast/pipewire routine wrapped in a Task for the runtime
-async fn request_screencast() -> Result<(String, Option<u16>, Option<u32>), String> {
+async fn request_screencast(restore_token: Option<String>) -> Result<(String, Option<u16>, Option<u32>, Option<String>), String> {
     // Create a screencast session and attempt to start it.
     // Note: full PipeWire wiring (consuming the returned streams) is out of scope here,
     // but we'll at least create a session, select sources and call start so the portal
@@ -314,8 +322,8 @@ async fn request_screencast() -> Result<(String, Option<u16>, Option<u32>), Stri
             cursor_mode,
             SourceType::Monitor | SourceType::Window,
             true,
-            None,
-            PersistMode::DoNot,
+            restore_token.as_deref(),
+            PersistMode::ExplicitlyRevoked,
         )
         .await
         .map_err(|e| format!("Failed to select sources: {}", e))?;
@@ -331,8 +339,11 @@ async fn request_screencast() -> Result<(String, Option<u16>, Option<u32>), Stri
         .response()
         .map_err(|e| format!("Failed to get start response: {}", e))?;
 
+    let new_restore_token = response.restore_token().map(|s| s.to_string());
+
     // Collect streams metadata (node ids, size, position), if any
     let mut info = String::new();
+    let mut node_id: Option<u32> = None;
     for stream in response.streams() {
         let line = format!(
             "node={} size={:?} pos={:?}; ",
@@ -342,7 +353,16 @@ async fn request_screencast() -> Result<(String, Option<u16>, Option<u32>), Stri
         );
         log::info!("Screencast stream: {}", line);
         info.push_str(&line);
+        
+        // Store the first node ID for use with pipewiresrc
+        if node_id.is_none() {
+            node_id = Some(stream.pipe_wire_node_id());
+        }
     }
+    
+    // Check if we got a node ID
+    let node_id = node_id.ok_or("No streams available from portal".to_string())?;
+    log::info!("Using PipeWire node ID: {}", node_id);
 
     // Attempt to open the PipeWire remote so we can consume the streams
     match proxy.open_pipe_wire_remote(&session).await {
@@ -373,12 +393,14 @@ async fn request_screencast() -> Result<(String, Option<u16>, Option<u32>), Stri
 
             // Build gst-launch pipeline
             let gst_launch = "gst-launch-1.0";
-            log::info!("Starting gst-launch pipeline with pipewiresrc fd={} port={}", fd, port);
+            log::info!("Starting gst-launch pipeline with pipewiresrc fd={} path={} port={}", fd, node_id, port);
 
             // Spawn gst-launch with proper argument structure (not as a single string)
+            // Use both fd and path properties for pipewiresrc
             let mut child = match Command::new(gst_launch)
                 .arg("pipewiresrc")
                 .arg(format!("fd={}", fd))
+                .arg(format!("path={}", node_id))
                 .arg("!")
                 .arg("videoconvert")
                 .arg("!")
@@ -396,7 +418,7 @@ async fn request_screencast() -> Result<(String, Option<u16>, Option<u32>), Stri
                 Err(e) => {
                     log::warn!("Failed to spawn gst-launch: {}", e);
                     info.push_str("gst_launch_failed; ");
-                    return Ok((info, None, None));
+                    return Ok((info, None, None, new_restore_token));
                 }
             };
 
@@ -435,17 +457,17 @@ async fn request_screencast() -> Result<(String, Option<u16>, Option<u32>), Stri
                 }
 
                 if saw_error {
-                    // Kill the previous child and try a pipewire native fallback
+                    // Kill the previous child and try without fd parameter
                     let _ = child.kill();
                     let _ = child.wait();
-                    info.push_str("pipewiresrc_failed; trying alternative pipeline; ");
+                    info.push_str("pipewiresrc_failed; trying path-only pipeline; ");
 
-                    // Try simpler pipeline: just use pipewiresrc with path instead of fd
-                    log::info!("Starting alternative gst-launch pipeline on port {}", port);
+                    // Try simpler pipeline: just use pipewiresrc with path (no fd)
+                    log::info!("Starting alternative gst-launch pipeline (path={}) on port {}", node_id, port);
 
                     match Command::new(gst_launch)
                         .arg("pipewiresrc")
-                        .arg(format!("path={}", fd))
+                        .arg(format!("path={}", node_id))
                         .arg("!")
                         .arg("videoconvert")
                         .arg("!")
@@ -460,41 +482,79 @@ async fn request_screencast() -> Result<(String, Option<u16>, Option<u32>), Stri
                     {
                         Ok(fchild) => {
                             let pid = fchild.id();
-                            log::info!("Spawned fallback gst-launch with pid {} serving on {}", pid, port);
-                            info.push_str(&format!("serve_port={}; pid={}; ", port, pid));
+                            let app_port = spawn_http_proxy(port).unwrap_or(port);
+                            log::info!("Spawned fallback gst-launch with pid {} serving on {} (HTTP proxy on {})", pid, port, app_port);
+                            info.push_str(&format!("serve_port={}; pid={}; ", app_port, pid));
                             // Forget the child handle to prevent it from being killed when dropped
                             std::mem::forget(fchild);
-                            return Ok((info, Some(port), Some(pid)));
+                            return Ok((info, Some(app_port), Some(pid), new_restore_token));
                         }
                         Err(e) => {
                             log::warn!("Failed to spawn fallback gst-launch: {}", e);
                             info.push_str("gst_launch_fallback_failed; ");
-                            return Ok((info, None, None));
+                            return Ok((info, None, None, new_restore_token));
                         }
                     }
                 } else {
                     let pid = child.id();
-                    log::info!("Spawned gst-launch with pid {} serving on {}", pid, port);
-                    info.push_str(&format!("serve_port={}; pid={}; ", port, pid));
+                    let app_port = spawn_http_proxy(port).unwrap_or(port);
+                    log::info!("Spawned gst-launch with pid {} serving on {} (HTTP proxy on {})", pid, port, app_port);
+                    info.push_str(&format!("serve_port={}; pid={}; ", app_port, pid));
                     // Forget the child handle to prevent it from being killed when dropped
                     std::mem::forget(child);
-                    return Ok((info, Some(port), Some(pid)));
+                    return Ok((info, Some(app_port), Some(pid), new_restore_token));
                 }
             } else {
                 // No stderr to read; just return child
                 let pid = child.id();
-                log::info!("Spawned gst-launch with pid {} serving on {} (no stderr)", pid, port);
-                info.push_str(&format!("serve_port={}; pid={}; ", port, pid));
+                let app_port = spawn_http_proxy(port).unwrap_or(port);
+                log::info!("Spawned gst-launch with pid {} serving on {} (no stderr) (HTTP proxy on {})", pid, port, app_port);
+                info.push_str(&format!("serve_port={}; pid={}; ", app_port, pid));
                 // Forget the child handle to prevent it from being killed when dropped
                 std::mem::forget(child);
-                return Ok((info, Some(port), Some(pid)));
+                return Ok((info, Some(app_port), Some(pid), new_restore_token));
             }
         }
         Err(e) => {
             log::warn!("Failed to open PipeWire remote: {}", e);
             // don't fail the whole operation; return stream info but note missing remote
             info.push_str("pipewire_fd=unavailable; ");
-            return Ok((info, None, None));
+            return Ok((info, None, None, new_restore_token));
         }
     }
 }
+
+// Proxies raw tcpserversink to proper HTTP/1.1 MJPEG for browsers
+fn spawn_http_proxy(gst_port: u16) -> Result<u16, String> {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+    let app_port = listener.local_addr().unwrap().port();
+    
+    std::thread::spawn(move || {
+        for client in listener.incoming() {
+            if let Ok(mut client_stream) = client {
+                std::thread::spawn(move || {
+                    use std::io::{Read, Write};
+                    // Optional: read HTTP request
+                    let mut buf = [0; 1024];
+                    let _ = client_stream.read(&mut buf);
+                    
+                    // Write proper HTTP/1.1 headers
+                    let header = "HTTP/1.1 200 OK\r\n\
+                                  Content-Type: multipart/x-mixed-replace; boundary=--ThisRandomString\r\n\
+                                  Access-Control-Allow-Origin: *\r\n\
+                                  Connection: close\r\n\r\n";
+                    if client_stream.write_all(header.as_bytes()).is_err() { return; }
+                    
+                    // Connect to gst-launch TCP stream
+                    if let Ok(mut gst_stream) = std::net::TcpStream::connect(("127.0.0.1", gst_port)) {
+                        // Pump bytes continuously
+                        let _ = std::io::copy(&mut gst_stream, &mut client_stream);
+                    }
+                });
+            }
+        }
+    });
+    
+    Ok(app_port)
+}
+
