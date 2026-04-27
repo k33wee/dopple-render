@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>COSMIC Screen Mirror Viewer</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #1a1a1a;
+            color: #fff;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        h1 {
+            margin-bottom: 20px;
+        }
+        .input-container {
+            margin-bottom: 20px;
+        }
+        input {
+            padding: 10px;
+            width: 300px;
+            font-size: 16px;
+            border: 1px solid #444;
+            background: #2a2a2a;
+            color: #fff;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background: #0066cc;
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin-left: 10px;
+        }
+        button:hover {
+            background: #0052a3;
+        }
+        #stream-container {
+            max-width: 95vw;
+            max-height: 80vh;
+            border: 2px solid #444;
+            display: none;
+            position: relative;
+        }
+        #stream-container.visible {
+            display: block;
+        }
+        #stream {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        .info {
+            margin-top: 10px;
+            color: #888;
+        }
+        .error {
+            color: #ff4444;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>COSMIC Screen Mirror Viewer</h1>
+    
+    <div class="input-container">
+        <input type="text" id="streamUrl" placeholder="http://127.0.0.1:35291" value="">
+        <button onclick="connectStream()">Connect</button>
+        <button onclick="disconnectStream()">Disconnect</button>
+    </div>
+    
+    <div id="stream-container">
+        <img id="stream" alt="MJPEG Stream">
+    </div>
+    
+    <div id="info" class="info"></div>
+    
+    <script>
+        // Check URL parameters for automatic connection
+        const urlParams = new URLSearchParams(window.location.search);
+        const autoPort = urlParams.get('port');
+        
+        if (autoPort) {
+            document.getElementById('streamUrl').value = `http://127.0.0.1:${autoPort}`;
+            // Auto-connect after a short delay
+            setTimeout(connectStream, 500);
+        }
+        
+        function connectStream() {
+            const url = document.getElementById('streamUrl').value;
+            if (!url) {
+                showInfo('Please enter a stream URL', true);
+                return;
+            }
+            
+            const streamImg = document.getElementById('stream');
+            const container = document.getElementById('stream-container');
+            
+            // Add timestamp to prevent caching
+            streamImg.src = url + '?t=' + Date.now();
+            container.classList.add('visible');
+            
+            streamImg.onload = function() {
+                showInfo('Connected to stream: ' + url, false);
+            };
+            
+            streamImg.onerror = function() {
+                showInfo('Failed to connect to stream. Make sure the applet is running and sharing.', true);
+                container.classList.remove('visible');
+            };
+        }
+        
+        function disconnectStream() {
+            const streamImg = document.getElementById('stream');
+            const container = document.getElementById('stream-container');
+            
+            streamImg.src = '';
+            container.classList.remove('visible');
+            showInfo('Disconnected', false);
+        }
+        
+        function showInfo(message, isError) {
+            const info = document.getElementById('info');
+            info.textContent = message;
+            info.className = isError ? 'error' : 'info';
+        }
+    </script>
+</body>
+</html>
