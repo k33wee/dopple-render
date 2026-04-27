@@ -526,7 +526,8 @@ async fn request_screencast(restore_token: Option<String>) -> Result<(String, Op
 
 // Proxies raw tcpserversink to proper HTTP/1.1 MJPEG for browsers
 fn spawn_http_proxy(gst_port: u16) -> Result<u16, String> {
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+    // Bind to 0.0.0.0 to allow access from other devices on the network
+    let listener = std::net::TcpListener::bind(("0.0.0.0", 0)).map_err(|e| e.to_string())?;
     let app_port = listener.local_addr().unwrap().port();
     
     std::thread::spawn(move || {
@@ -540,7 +541,10 @@ fn spawn_http_proxy(gst_port: u16) -> Result<u16, String> {
                     
                     // Write proper HTTP/1.1 headers
                     let header = "HTTP/1.1 200 OK\r\n\
-                                  Content-Type: multipart/x-mixed-replace; boundary=--ThisRandomString\r\n\
+                                  Content-Type: multipart/x-mixed-replace; boundary=ThisRandomString\r\n\
+                                  Cache-Control: no-cache, no-store, must-revalidate\r\n\
+                                  Pragma: no-cache\r\n\
+                                  Expires: 0\r\n\
                                   Access-Control-Allow-Origin: *\r\n\
                                   Connection: close\r\n\r\n";
                     if client_stream.write_all(header.as_bytes()).is_err() { return; }

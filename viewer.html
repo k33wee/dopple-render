@@ -86,7 +86,8 @@
         const autoPort = urlParams.get('port');
         
         if (autoPort) {
-            document.getElementById('streamUrl').value = `http://127.0.0.1:${autoPort}`;
+            const host = window.location.hostname || '127.0.0.1';
+            document.getElementById('streamUrl').value = `http://${host}:${autoPort}`;
             // Auto-connect after a short delay
             setTimeout(connectStream, 500);
         }
