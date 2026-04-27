@@ -1159,6 +1159,7 @@ version = "0.1.0"
 dependencies = [
  "ashpd 0.7.0",
  "env_logger",
+ "libc",
  "libcosmic",
  "log",
  "once_cell",

@@ -1,6 +1,5 @@
-use crate::window::Window;
-
 mod window;
+use window::AppModel;
 
 fn main() -> cosmic::iced::Result {
     let env = env_logger::Env::default()
@@ -9,5 +8,5 @@ fn main() -> cosmic::iced::Result {
 
     env_logger::init_from_env(env);
 
-    cosmic::applet::run::<Window>(())
+    cosmic::applet::run::<AppModel>(())
 }
