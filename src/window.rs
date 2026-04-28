@@ -163,6 +163,7 @@ impl cosmic::Application for AppModel {
                 }
                 self.sharing_port = None;
                 self.api_port = None;
+                self.restore_token = None;
                 self.status = Some("Stopped sharing".to_string());
                 Task::none()
             }
