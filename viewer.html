@@ -17,29 +17,6 @@
         h1 {
             margin-bottom: 20px;
         }
-        .input-container {
-            margin-bottom: 20px;
-        }
-        input {
-            padding: 10px;
-            width: 300px;
-            font-size: 16px;
-            border: 1px solid #444;
-            background: #2a2a2a;
-            color: #fff;
-        }
-        button {
-            padding: 10px 20px;
-            font-size: 16px;
-            background: #0066cc;
-            color: white;
-            border: none;
-            cursor: pointer;
-            margin-left: 10px;
-        }
-        button:hover {
-            background: #0052a3;
-        }
         #stream-container {
             max-width: 95vw;
             max-height: 80vh;
@@ -67,47 +44,32 @@
 </head>
 <body>
     <h1>COSMIC Screen Mirror Viewer</h1>
-    
-    <div class="input-container">
-        <input type="text" id="streamUrl" placeholder="http://127.0.0.1:35291" value="">
-        <button onclick="connectStream()">Connect</button>
-        <button onclick="disconnectStream()">Disconnect</button>
-    </div>
-    
     <div id="stream-container">
         <img id="stream" alt="MJPEG Stream">
     </div>
-    
     <div id="info" class="info"></div>
-    
     <script>
         // Check URL parameters for automatic connection
         const urlParams = new URLSearchParams(window.location.search);
         const autoPort = urlParams.get('port');
         const autoApi = urlParams.get('api') || autoPort;
-        
         let currentApiPort = autoApi;
-
         if (autoPort) {
             const host = window.location.hostname || '127.0.0.1';
-            document.getElementById('streamUrl').value = `http://${host}:${autoPort}`;
-            setTimeout(connectStream, 500);
+            connectStream(`http://${host}:${autoPort}`);
+        } else {
+            showInfo('Missing ?port= query parameter in URL.', true);
         }
-
-        function connectStream() {
-            const url = document.getElementById('streamUrl').value;
+        function connectStream(url) {
             if (!url) {
-                showInfo('Please enter a stream URL', true);
+                showInfo('Missing stream URL', true);
                 return;
             }
-            
             const streamImg = document.getElementById('stream');
             const container = document.getElementById('stream-container');
-            
             // Add timestamp to prevent caching
             streamImg.src = url + '?t=' + Date.now();
             container.classList.add('visible');
-
             // Setup input injection
             function sendEvent(type, e, state, button) {
                 const rect = streamImg.getBoundingClientRect();
@@ -115,12 +77,9 @@
                 const clientY = e.touches ? e.touches[0].clientY : e.clientY;
                 const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
                 const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-
                 // Don't send outside the bounds
                 if (x < 0 || x > 1 || y < 0 || y > 1) return;
-
                 const host = window.location.hostname || '127.0.0.1';
-                
                 fetch(`http://${host}:${currentApiPort}/input`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -132,43 +91,25 @@
                         state: state
                     })
                 }).catch(err => console.error(err));
-                
                 e.preventDefault();
             }
-
             streamImg.onmousemove = e => sendEvent('motion', e, null, null);
             streamImg.onmousedown = e => sendEvent('button', e, 1, e.button);
             streamImg.onmouseup = e => sendEvent('button', e, 0, e.button);
-            
             // Touch support
             streamImg.ontouchmove = e => sendEvent('motion', e, null, null);
             streamImg.ontouchstart = e => sendEvent('button', e, 1, 0);
             streamImg.ontouchend = e => sendEvent('button', e, 0, 0);
-
             // Prevent context menu
             streamImg.oncontextmenu = e => { e.preventDefault(); return false; };
-
-
-            
             streamImg.onload = function() {
                 showInfo('Connected to stream: ' + url, false);
             };
-            
             streamImg.onerror = function() {
                 showInfo('Failed to connect to stream. Make sure the applet is running and sharing.', true);
                 container.classList.remove('visible');
             };
         }
-        
-        function disconnectStream() {
-            const streamImg = document.getElementById('stream');
-            const container = document.getElementById('stream-container');
-            
-            streamImg.src = '';
-            container.classList.remove('visible');
-            showInfo('Disconnected', false);
-        }
-        
         function showInfo(message, isError) {
             const info = document.getElementById('info');
             info.textContent = message;

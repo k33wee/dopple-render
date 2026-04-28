@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use std::thread;
 use std::os::fd::IntoRawFd;
 use libc as libc_crate;
+use wl_clipboard_rs::copy::{MimeType, Options, Source};
 
 pub struct AppModel {
     core: cosmic::Core,
@@ -39,6 +40,7 @@ pub enum Message {
     // (info, port, pid, restore_token)
     MirrorReady(Result<(String, Option<u16>, Option<u16>, Option<u32>, Option<String>), String>),
     Surface(cosmic::surface::Action),
+    CopyUrlRequested(String),
 }
 
 impl Default for AppModel {
@@ -92,6 +94,15 @@ impl cosmic::Application for AppModel {
     fn update(&mut self, message: Self::Message) -> Task<cosmic::Action<Self::Message>> {
         log::debug!("Received message: {:?}", message);
         match message {
+            Message::CopyUrlRequested(text) => {
+                // Copy to clipboard using wl-clipboard-rs (Wayland clipboard)
+                let _ = Options::new().copy(
+                    Source::Bytes(text.as_bytes().to_vec().into()),
+                    MimeType::Autodetect,
+                );
+                self.status = Some("Viewer URL copied to clipboard!".to_string());
+                Task::none()
+            }
             Message::StartMirror => {
                 self.capturing = true;
                 self.status = None;
@@ -240,15 +251,17 @@ if let Some(port) = state.sharing_port {
     let api = state.api_port.unwrap_or(port);
 
     // Determine local IP for user-friendly URL
-let lan_url = if let Some(ip) = local_ipaddress::get() {
-    format!("http://{}:{}/?port={}&api={}", ip, api, port, api)
-} else {
-    format!("http://localhost:{}/?port={}&api={}", api, port, api)
-};
+    let lan_url = if let Some(ip) = local_ipaddress::get() {
+        format!("http://{}:{}/?port={}&api={}", ip, api, port, api)
+    } else {
+        format!("http://localhost:{}/?port={}&api={}", api, port, api)
+    };
 
-    content = content.add(widget::text(format!("Viewer URL: {}", lan_url)).width(Length::Fill));
-    content = content.add(widget::text(format!("Video Port: {} | API Port: {}", port, api)).width(Length::Fill));
-    content = content.add(widget::button::text("Open in Browser").on_press(Message::OpenBrowser));
+    // Display viewer URL and provide a copy-to-clipboard button
+    content = content.add(widget::text("Viewer URL:").width(Length::Fill));
+    content = content.add(widget::text(lan_url.clone()).width(Length::Fill));
+    content = content.add(widget::button::text("Copy URL").on_press(Message::CopyUrlRequested(lan_url)));
+    // Remove port info and browser button
 }
                             } else {
                                 log::debug!("Adding 'Start Mirroring' button to popup");
