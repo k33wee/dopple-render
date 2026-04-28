@@ -1,9 +1,6 @@
-use axum::response::IntoResponse;
-use crate::app::ui::AppModel;
-
 #[derive(Clone)]
 pub struct AppState {
-    pub gst_port: u16,
+    pub _gst_port: u16,
     pub device: std::sync::Arc<tokio::sync::Mutex<uinput::Device>>,
     pub width: f64,
     pub height: f64,
@@ -18,11 +15,21 @@ pub struct InputEvent {
     pub state: Option<u32>,
 }
 
-pub async fn input_handler(axum::extract::State(state): axum::extract::State<AppState>, axum::extract::Json(event): axum::extract::Json<InputEvent>) -> impl axum::response::IntoResponse {
+pub async fn input_handler(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    axum::extract::Json(event): axum::extract::Json<InputEvent>,
+) -> impl axum::response::IntoResponse {
     let abs_x = (event.x * state.width) as i32;
     let abs_y = (event.y * state.height) as i32;
 
-    log::info!("Received input: type={}, x={}, y={}, btn={:?}, st={:?}", event.event_type, abs_x, abs_y, event.button, event.state);
+    log::info!(
+        "Received input: type={}, x={}, y={}, btn={:?}, st={:?}",
+        event.event_type,
+        abs_x,
+        abs_y,
+        event.button,
+        event.state
+    );
 
     let mut device = state.device.lock().await;
 
@@ -53,13 +60,13 @@ pub async fn input_handler(axum::extract::State(state): axum::extract::State<App
     axum::http::StatusCode::OK
 }
 
-use tokio::fs;
 use axum::response::Html;
+use tokio::fs;
 
 pub async fn viewer_handler() -> Result<Html<String>, axum::http::StatusCode> {
     match fs::read_to_string("viewer.html").await {
         Ok(content) => Ok(Html(content)),
-        Err(_) => Err(axum::http::StatusCode::NOT_FOUND)
+        Err(_) => Err(axum::http::StatusCode::NOT_FOUND),
     }
 }
 
@@ -80,8 +87,12 @@ Pragma: no-cache
 Access-Control-Allow-Origin: *
 
 ";
-                    if client_stream.write_all(header.as_bytes()).is_err() { return; }
-                    if let Ok(mut gst_stream) = std::net::TcpStream::connect(("127.0.0.1", gst_port)) {
+                    if client_stream.write_all(header.as_bytes()).is_err() {
+                        return;
+                    }
+                    if let Ok(mut gst_stream) =
+                        std::net::TcpStream::connect(("127.0.0.1", gst_port))
+                    {
                         let _ = std::io::copy(&mut gst_stream, &mut client_stream);
                     }
                 });
@@ -91,7 +102,10 @@ Access-Control-Allow-Origin: *
     port
 }
 
-pub fn start_axum_server(state: AppState, shutdown_rx: std::sync::mpsc::Receiver<()>) -> (std::thread::JoinHandle<()>, u16) {
+pub fn start_axum_server(
+    state: AppState,
+    shutdown_rx: std::sync::mpsc::Receiver<()>,
+) -> (std::thread::JoinHandle<()>, u16) {
     let (port_tx, port_rx) = std::sync::mpsc::channel();
     let handle = std::thread::spawn(move || {
         let rt = tokio::runtime::Runtime::new().unwrap();
@@ -106,7 +120,9 @@ pub fn start_axum_server(state: AppState, shutdown_rx: std::sync::mpsc::Receiver
             let app_port = axum_listener.local_addr().unwrap().port();
             let _ = port_tx.send(app_port);
             axum::serve(axum_listener, app)
-                .with_graceful_shutdown(async move { let _ = shutdown_rx.recv(); })
+                .with_graceful_shutdown(async move {
+                    let _ = shutdown_rx.recv();
+                })
                 .await
                 .unwrap();
         });

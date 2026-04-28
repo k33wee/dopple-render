@@ -1,6 +1,6 @@
-pub mod ui;
 pub mod screencast;
 pub mod server;
+pub mod ui;
 
 pub use ui::AppModel;
 
@@ -9,14 +9,19 @@ pub enum Message {
     StartMirror,
     StopMirror,
     OpenBrowser,
-    MirrorReady(Result<(
-        String,
-        Option<u16>,
-        Option<u16>,
-        Option<u32>,
-        Option<String>,
-        Option<std::sync::mpsc::Sender<()>>
-    ), String>),
+    MirrorReady(
+        Result<
+            (
+                String,
+                Option<u16>,
+                Option<u16>,
+                Option<u32>,
+                Option<String>,
+                Option<std::sync::mpsc::Sender<()>>,
+            ),
+            String,
+        >,
+    ),
     Surface(cosmic::surface::Action),
     CopyUrlRequested(String),
 }

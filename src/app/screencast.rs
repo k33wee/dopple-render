@@ -1,18 +1,23 @@
 use ashpd::desktop::screencast::{CursorMode, PersistMode, Screencast, SourceType};
+use std::net::TcpListener;
 use std::os::fd::IntoRawFd;
 use std::process::{Command, Stdio};
-use std::net::TcpListener;
 
 use crate::app::server::{start_axum_server, start_raw_video_proxy, AppState};
 
-pub async fn request_screencast(restore_token: Option<String>) -> Result<(
+pub async fn request_screencast(
+    restore_token: Option<String>,
+) -> Result<
+    (
+        String,
+        Option<u16>,
+        Option<u16>,
+        Option<u32>,
+        Option<String>,
+        Option<std::sync::mpsc::Sender<()>>,
+    ),
     String,
-    Option<u16>,
-    Option<u16>,
-    Option<u32>,
-    Option<String>,
-    Option<std::sync::mpsc::Sender<()>>
-), String> {
+> {
     let proxy = Screencast::new()
         .await
         .map_err(|e| format!("Failed to create Screencast proxy: {}", e))?;
@@ -74,7 +79,7 @@ pub async fn request_screencast(restore_token: Option<String>) -> Result<(
         );
         log::info!("Screencast stream: {}", line);
         info.push_str(&line);
-        
+
         if node_id.is_none() {
             node_id = Some(stream.pipe_wire_node_id());
             if let Some(sz) = stream.size() {
@@ -83,7 +88,7 @@ pub async fn request_screencast(restore_token: Option<String>) -> Result<(
             }
         }
     }
-    
+
     let node_id = node_id.ok_or("No streams available from portal".to_string())?;
     log::info!("Using PipeWire node ID: {}", node_id);
 
@@ -122,22 +127,41 @@ pub async fn request_screencast(restore_token: Option<String>) -> Result<(
                 .stderr(Stdio::piped())
                 .spawn()
                 .map_err(|e| e.to_string())?;
-            
+
             let pid = child.id();
             std::mem::forget(child);
 
-            let uinput_dev = uinput::default().unwrap()
-                .name("cosmic-mirror-virtual-mouse").unwrap()
-                .event(uinput::event::Controller::Mouse(uinput::event::controller::Mouse::Left)).unwrap()
-                .event(uinput::event::Controller::Mouse(uinput::event::controller::Mouse::Right)).unwrap()
-                .event(uinput::event::Controller::Mouse(uinput::event::controller::Mouse::Middle)).unwrap()
-                .event(uinput::event::Controller::Digi(uinput::event::controller::Digi::Touch)).unwrap()
-                .event(uinput::event::absolute::Position::X).unwrap().max(width as i32)
-                .event(uinput::event::absolute::Position::Y).unwrap().max(height as i32)
-                .create().unwrap();
+            let uinput_dev = uinput::default()
+                .unwrap()
+                .name("cosmic-mirror-virtual-mouse")
+                .unwrap()
+                .event(uinput::event::Controller::Mouse(
+                    uinput::event::controller::Mouse::Left,
+                ))
+                .unwrap()
+                .event(uinput::event::Controller::Mouse(
+                    uinput::event::controller::Mouse::Right,
+                ))
+                .unwrap()
+                .event(uinput::event::Controller::Mouse(
+                    uinput::event::controller::Mouse::Middle,
+                ))
+                .unwrap()
+                .event(uinput::event::Controller::Digi(
+                    uinput::event::controller::Digi::Touch,
+                ))
+                .unwrap()
+                .event(uinput::event::absolute::Position::X)
+                .unwrap()
+                .max(width as i32)
+                .event(uinput::event::absolute::Position::Y)
+                .unwrap()
+                .max(height as i32)
+                .create()
+                .unwrap();
 
             let app_state = AppState {
-                gst_port,
+                _gst_port: gst_port,
                 device: std::sync::Arc::new(tokio::sync::Mutex::new(uinput_dev)),
                 width,
                 height,
@@ -147,11 +171,19 @@ pub async fn request_screencast(restore_token: Option<String>) -> Result<(
             let (_api_handle, api_port) = start_axum_server(app_state, api_shutdown_rx);
             let video_port = start_raw_video_proxy(gst_port);
 
-            info.push_str(&format!("video_port={}; api_port={}; pid={}; ", video_port, api_port, pid));
-            Ok((info, Some(video_port), Some(api_port), Some(pid), new_restore_token, Some(api_shutdown_tx)))
+            info.push_str(&format!(
+                "video_port={}; api_port={}; pid={}; ",
+                video_port, api_port, pid
+            ));
+            Ok((
+                info,
+                Some(video_port),
+                Some(api_port),
+                Some(pid),
+                new_restore_token,
+                Some(api_shutdown_tx),
+            ))
         }
-        Err(e) => {
-            Err(format!("Failed to open PipeWire remote: {}", e))
-        }
+        Err(e) => Err(format!("Failed to open PipeWire remote: {}", e)),
     }
 }

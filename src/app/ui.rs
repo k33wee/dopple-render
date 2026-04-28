@@ -1,12 +1,12 @@
 use crate::app::Message;
-use cosmic::prelude::*;
-use cosmic::widget;
-use cosmic::iced::{Length, Rectangle};
 use cosmic::iced::window::Id;
-use cosmic::surface::action::{app_popup, destroy_popup};
-use wl_clipboard_rs::copy::{MimeType, Options, Source};
-use std::process::Command;
 use cosmic::iced::Subscription;
+use cosmic::iced::{Length, Rectangle};
+use cosmic::prelude::*;
+use cosmic::surface::action::{app_popup, destroy_popup};
+use cosmic::widget;
+use std::process::Command;
+use wl_clipboard_rs::copy::{MimeType, Options, Source};
 
 pub struct AppModel {
     core: cosmic::Core,
@@ -55,7 +55,10 @@ impl cosmic::Application for AppModel {
         &mut self.core
     }
 
-    fn init(core: cosmic::Core, _flags: Self::Flags) -> (Self, Task<cosmic::Action<Self::Message>>) {
+    fn init(
+        core: cosmic::Core,
+        _flags: Self::Flags,
+    ) -> (Self, Task<cosmic::Action<Self::Message>>) {
         (
             Self {
                 core,
@@ -90,7 +93,9 @@ impl cosmic::Application for AppModel {
                 self.status = None;
                 let token = self.restore_token.clone();
                 return cosmic::task::future(async move {
-                    cosmic::action::app(Message::MirrorReady(crate::app::screencast::request_screencast(token).await))
+                    cosmic::action::app(Message::MirrorReady(
+                        crate::app::screencast::request_screencast(token).await,
+                    ))
                 });
             }
             Message::Surface(cosmic::surface::Action::DestroyPopup(id)) => {
@@ -98,12 +103,14 @@ impl cosmic::Application for AppModel {
                     log::debug!("Clearing popup state for id {:?}", id);
                     self.popup = None;
                 }
-                return cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(
-                    cosmic::surface::Action::DestroyPopup(id)
-                )));
+                return cosmic::task::message(cosmic::Action::Cosmic(
+                    cosmic::app::Action::Surface(cosmic::surface::Action::DestroyPopup(id)),
+                ));
             }
             Message::Surface(a) => {
-                return cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(a)));
+                return cosmic::task::message(cosmic::Action::Cosmic(
+                    cosmic::app::Action::Surface(a),
+                ));
             }
             Message::MirrorReady(Ok((info, port, api_port, pid, token, api_shutdown_tx))) => {
                 self.capturing = false;
@@ -132,7 +139,11 @@ impl cosmic::Application for AppModel {
                     unsafe {
                         let r = libc::kill(pid as i32, libc::SIGTERM);
                         if r != 0 {
-                            log::warn!("Failed to SIGTERM pid {}: {}", pid, std::io::Error::last_os_error());
+                            log::warn!(
+                                "Failed to SIGTERM pid {}: {}",
+                                pid,
+                                std::io::Error::last_os_error()
+                            );
                         } else {
                             log::info!("Sent SIGTERM to pid {}", pid);
                         }
@@ -158,18 +169,16 @@ impl cosmic::Application for AppModel {
                     let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
                     let viewer_path = format!("{}/.local/share/cosmic-mirror/viewer.html", home);
                     let fallback_path = "/tmp/mjpeg_viewer.html";
-                    
+
                     let path = if std::path::Path::new(&viewer_path).exists() {
                         viewer_path
                     } else {
                         fallback_path.to_string()
                     };
-                    
+
                     let url = format!("file://{}?port={}", path, port);
                     log::info!("Opening browser with URL: {}", url);
-                    let _ = Command::new("xdg-open")
-                        .arg(&url)
-                        .spawn();
+                    let _ = Command::new("xdg-open").arg(&url).spawn();
                 } else {
                     log::warn!("Cannot open browser: no sharing port available");
                 }
@@ -179,8 +188,13 @@ impl cosmic::Application for AppModel {
     }
 
     fn view(&self) -> Element<'_, Self::Message> {
-        log::debug!("Rendering panel icon (capturing={}, error={:?}, sharing_pid={:?}, sharing_port={:?})", 
-            self.capturing, self.error, self.sharing_pid, self.sharing_port);
+        log::debug!(
+            "Rendering panel icon (capturing={}, error={:?}, sharing_pid={:?}, sharing_port={:?})",
+            self.capturing,
+            self.error,
+            self.sharing_pid,
+            self.sharing_port
+        );
         let have_popup = self.popup.clone();
 
         let btn = self
@@ -213,9 +227,8 @@ impl cosmic::Application for AppModel {
                             popup_settings
                         },
                         Some(Box::new(move |state: &AppModel| {
-                            log::debug!("Building popup content: capturing={}, sharing_pid={:?}, sharing_port={:?}", 
+                            log::debug!("Building popup content: capturing={}, sharing_pid={:?}, sharing_port={:?}",
                                 state.capturing, state.sharing_pid, state.sharing_port);
-                            
                             let mut content = widget::list_column()
                                 .padding(16)
                                 .spacing(16);
@@ -223,23 +236,22 @@ impl cosmic::Application for AppModel {
                             if state.capturing {
                                 log::debug!("Adding 'Mirroring...' text to popup");
                                 content = content.add(widget::text("Mirroring...").width(Length::Fill));
-                            } else if state.sharing_pid.is_some() {
+                            } else if let Some(port) = state.sharing_port {
                                 log::debug!("Adding 'Stop Mirroring' button to popup");
                                 content = content.add(widget::button::text("Stop Mirroring").on_press(Message::StopMirror));
-                                if let Some(port) = state.sharing_port {
-                                    log::debug!("Adding sharing URL and full viewer URL to popup: port={}", port);
-                                    let api = state.api_port.unwrap_or(port);
+                                log::debug!("Adding sharing URL and full viewer URL to popup: port={}", port);
+                                let api = state.api_port.unwrap_or(port);
 
-                                    let lan_url = if let Some(ip) = local_ipaddress::get() {
-                                        format!("http://{}:{}/?port={}&api={}", ip, api, port, api)
-                                    } else {
-                                        format!("http://localhost:{}/?port={}&api={}", api, port, api)
-                                    };
+                                let lan_url = if let Some(ip) = local_ipaddress::get() {
+                                    format!("http://{}:{}/?port={}&api={}", ip, api, port, api)
+                                } else {
+                                    format!("http://localhost:{}/?port={}&api={}", api, port, api)
+                                };
 
-                                    content = content.add(widget::text("Viewer URL:").width(Length::Fill));
-                                    content = content.add(widget::text(lan_url.clone()).width(Length::Fill));
-                                    content = content.add(widget::button::text("Copy URL").on_press(Message::CopyUrlRequested(lan_url)));
-                                }
+                                content = content.add(widget::text("Viewer URL:").width(Length::Fill));
+                                content = content.add(widget::text(lan_url.clone()).width(Length::Fill));
+                                content = content.add(widget::button::text("Copy URL").on_press(Message::CopyUrlRequested(lan_url.clone())));
+                                content = content.add(widget::button::text("Open in Browser").on_press(Message::OpenBrowser));
                             } else {
                                 log::debug!("Adding 'Start Mirroring' button to popup");
                                 content = content.add(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
@@ -256,24 +268,26 @@ impl cosmic::Application for AppModel {
                 }
             });
 
-        self.core.applet.applet_tooltip::<Message>(
-            btn,
-            "Screen mirroring",
-            self.popup.is_some(),
-            |a| Message::Surface(a),
-            None,
-        ).into()
+        self.core
+            .applet
+            .applet_tooltip::<Message>(
+                btn,
+                "Screen mirroring",
+                self.popup.is_some(),
+                |a| Message::Surface(a),
+                None,
+            )
+            .into()
     }
 
     fn view_window(&self, _id: cosmic::iced::window::Id) -> Element<'_, Self::Message> {
-        let mut content = widget::list_column()
-            .padding(16)
-            .spacing(16);
+        let mut content = widget::list_column().padding(16).spacing(16);
 
         if self.capturing {
             content = content.add(widget::text("Mirroring...").width(Length::Fill));
         } else {
-            content = content.add(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
+            content =
+                content.add(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
         }
         if let Some(e) = &self.error {
             content = content.add(widget::text(format!("Error: {}", e)).width(Length::Fill));
