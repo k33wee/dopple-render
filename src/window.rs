@@ -30,6 +30,9 @@ pub struct AppModel {
     api_port: Option<u16>,
     // Token to restore screencast session
     restore_token: Option<String>,
+    // Axum backend API management
+    axum_shutdown_tx: Option<std::sync::mpsc::Sender<()>>,
+    axum_thread: Option<std::thread::JoinHandle<()>>,
 }
 
 #[derive(Debug, Clone)]
@@ -37,8 +40,15 @@ pub enum Message {
     StartMirror,
     StopMirror,
     OpenBrowser,
-    // (info, port, pid, restore_token)
-    MirrorReady(Result<(String, Option<u16>, Option<u16>, Option<u32>, Option<String>), String>),
+    // (info, port, api_port, pid, restore_token, axum_shutdown, axum_thread)
+    MirrorReady(Result<(
+        String,
+        Option<u16>,
+        Option<u16>,
+        Option<u32>,
+        Option<String>,
+        Option<std::sync::mpsc::Sender<()>>
+    ), String>),
     Surface(cosmic::surface::Action),
     CopyUrlRequested(String),
 }
@@ -55,6 +65,8 @@ impl Default for AppModel {
             sharing_port: None,
             api_port: None,
             restore_token: None,
+            axum_shutdown_tx: None,
+            axum_thread: None,
         }
     }
 }
@@ -76,19 +88,21 @@ impl cosmic::Application for AppModel {
 
     fn init(core: cosmic::Core, _flags: Self::Flags) -> (Self, Task<cosmic::Action<Self::Message>>) {
         (
-            Self {
-                core,
-                popup: None,
-                capturing: false,
-                error: None,
-                status: None,
-                sharing_pid: None,
-                sharing_port: None,
+        Self {
+            core,
+            popup: None,
+            capturing: false,
+            error: None,
+            status: None,
+            sharing_pid: None,
+            sharing_port: None,
             api_port: None,
             restore_token: None,
-            },
-            Task::none(),
-        )
+            axum_shutdown_tx: None,
+            axum_thread: None,
+        },
+        Task::none(),
+    )
     }
 
     fn update(&mut self, message: Self::Message) -> Task<cosmic::Action<Self::Message>> {
@@ -125,7 +139,7 @@ impl cosmic::Application for AppModel {
             Message::Surface(a) => {
                 return cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(a)));
             }
-            Message::MirrorReady(Ok((info, port, api_port, pid, token))) => {
+            Message::MirrorReady(Ok((info, port, api_port, pid, token, api_shutdown_tx))) => {
                 // The async task completed and may have started an external server.
                 self.capturing = false;
                 self.error = None;
@@ -136,6 +150,8 @@ impl cosmic::Application for AppModel {
                 if token.is_some() {
                     self.restore_token = token;
                 }
+                self.axum_shutdown_tx = api_shutdown_tx;
+                // Note: We cannot track the thread handle without adding manual Drop/cleanup logic.
                 Task::none()
             }
             Message::MirrorReady(Err(e)) => {
@@ -164,6 +180,15 @@ impl cosmic::Application for AppModel {
                 self.sharing_port = None;
                 self.api_port = None;
                 self.restore_token = None;
+
+                // Stop the Axum API server if running
+                if let Some(tx) = self.axum_shutdown_tx.take() {
+                    let _ = tx.send(());
+                }
+                if let Some(handle) = self.axum_thread.take() {
+                    let _ = handle.join();
+                }
+
                 self.status = Some("Stopped sharing".to_string());
                 Task::none()
             }
@@ -407,9 +432,9 @@ async fn viewer_handler() -> Result<Html<String>, axum::http::StatusCode> {
     }
 }
 
-fn start_axum_server(state: AppState) -> Result<u16, String> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+fn start_axum_server(state: AppState, shutdown_rx: std::sync::mpsc::Receiver<()>) -> (std::thread::JoinHandle<()>, u16) {
+    let (port_tx, port_rx) = std::sync::mpsc::channel();
+    let handle = std::thread::spawn(move || {
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async move {
             let app = axum::Router::new()
@@ -420,15 +445,26 @@ fn start_axum_server(state: AppState) -> Result<u16, String> {
                 .with_state(state);
             let axum_listener = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
             let app_port = axum_listener.local_addr().unwrap().port();
-            let _ = tx.send(app_port);
-            axum::serve(axum_listener, app).await.unwrap();
+            let _ = port_tx.send(app_port);
+            axum::serve(axum_listener, app)
+                .with_graceful_shutdown(async move { let _ = shutdown_rx.recv(); })
+                .await
+                .unwrap();
         });
     });
-    rx.recv().map_err(|e| e.to_string())
+    let port = port_rx.recv().unwrap();
+    (handle, port)
 }
 
 // Async screencast/pipewire routine wrapped in a Task for the runtime
-async fn request_screencast(restore_token: Option<String>) -> Result<(String, Option<u16>, Option<u16>, Option<u32>, Option<String>), String> {
+async fn request_screencast(restore_token: Option<String>) -> Result<(
+    String,
+    Option<u16>,
+    Option<u16>,
+    Option<u32>,
+    Option<String>,
+    Option<std::sync::mpsc::Sender<()>>
+), String> {
     use ashpd::desktop::screencast::{CursorMode, PersistMode, Screencast, SourceType};
 
     let proxy = Screencast::new()
@@ -566,11 +602,12 @@ async fn request_screencast(restore_token: Option<String>) -> Result<(String, Op
                 height,
             };
 
-            let api_port = start_axum_server(app_state).unwrap_or(gst_port);
+            let (api_shutdown_tx, api_shutdown_rx) = std::sync::mpsc::channel();
+            let (_api_handle, api_port) = start_axum_server(app_state, api_shutdown_rx);
             let video_port = start_raw_video_proxy(gst_port);
 
             info.push_str(&format!("video_port={}; api_port={}; pid={}; ", video_port, api_port, pid));
-            Ok((info, Some(video_port), Some(api_port), Some(pid), new_restore_token))
+            Ok((info, Some(video_port), Some(api_port), Some(pid), new_restore_token, Some(api_shutdown_tx)))
         }
         Err(e) => {
             Err(format!("Failed to open PipeWire remote: {}", e))
