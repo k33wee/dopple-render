@@ -133,7 +133,7 @@ pub async fn request_screencast(
 
             let uinput_dev = uinput::default()
                 .unwrap()
-                .name("cosmic-mirror-virtual-mouse")
+                .name("dopple-render-virtual-mouse")
                 .unwrap()
                 .event(uinput::event::Controller::Mouse(
                     uinput::event::controller::Mouse::Left,
@@ -161,7 +161,7 @@ pub async fn request_screencast(
                 .unwrap();
 
             let app_state = AppState {
-                _gst_port: gst_port,
+                gst_port: gst_port,
                 device: std::sync::Arc::new(tokio::sync::Mutex::new(uinput_dev)),
                 width,
                 height,

@@ -45,7 +45,7 @@ impl cosmic::Application for AppModel {
     type Flags = ();
     type Message = Message;
 
-    const APP_ID: &'static str = "io.github.dopple.cosmic_mirror";
+    const APP_ID: &'static str = "io.github.k33wee.dopple_render";
 
     fn core(&self) -> &cosmic::Core {
         &self.core
@@ -167,7 +167,7 @@ impl cosmic::Application for AppModel {
             Message::OpenBrowser => {
                 if let Some(port) = self.sharing_port {
                     let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-                    let viewer_path = format!("{}/.local/share/cosmic-mirror/viewer.html", home);
+                    let viewer_path = format!("{}/.local/share/dopple-render/viewer.html", home);
                     let fallback_path = "/tmp/mjpeg_viewer.html";
 
                     let path = if std::path::Path::new(&viewer_path).exists() {
@@ -229,9 +229,7 @@ impl cosmic::Application for AppModel {
                         Some(Box::new(move |state: &AppModel| {
                             log::debug!("Building popup content: capturing={}, sharing_pid={:?}, sharing_port={:?}",
                                 state.capturing, state.sharing_pid, state.sharing_port);
-                            let mut content = widget::list_column()
-                                .padding(16)
-                                .spacing(16);
+                            let mut content = widget::list_column();
 
                             if state.capturing {
                                 log::debug!("Adding 'Mirroring...' text to popup");
@@ -281,7 +279,7 @@ impl cosmic::Application for AppModel {
     }
 
     fn view_window(&self, _id: cosmic::iced::window::Id) -> Element<'_, Self::Message> {
-        let mut content = widget::list_column().padding(16).spacing(16);
+        let mut content = widget::list_column();
 
         if self.capturing {
             content = content.add(widget::text("Mirroring...").width(Length::Fill));

@@ -1,8 +1,8 @@
 [package]
-name = "cosmic-tablet-applet"
+name = "dopple-render"
 version = "0.1.0"
 edition = "2021"
-description = "Minimal native COSMIC applet for desktop screen mirroring"
+description = "Dopple Render: native COSMIC applet for desktop screen mirroring"
 
 [dependencies]
 once_cell = "1"

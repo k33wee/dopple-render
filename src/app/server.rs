@@ -1,6 +1,6 @@
 #[derive(Clone)]
 pub struct AppState {
-    pub _gst_port: u16,
+    pub gst_port: u16,
     pub device: std::sync::Arc<tokio::sync::Mutex<uinput::Device>>,
     pub width: f64,
     pub height: f64,

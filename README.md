@@ -1,5 +1,5 @@
 ---
-COSMIC Mirror
+Dopple Render
 A modern Linux screen mirroring applet for instant mirroring and remote control, designed for the COSMIC desktop.  
 No setup, no fuss:  
 - Just run and click "Start Mirroring" in the panel.
@@ -52,7 +52,7 @@ cd dopple-render
 cargo build --release
 cargo run 3. Usage
 
-- Click the COSMIC mirror panel icon and select "Start Mirroring".
+- Click the dopple-render panel icon and select "Start Mirroring".
 - Copy the full Viewer URL shown in the applet popup (e.g., http://192.168.1.50:40011/?port=35259&api=40011).
 - Open that link in any modern browser on any device in your LAN.
   Features:
