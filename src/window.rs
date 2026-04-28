@@ -235,12 +235,21 @@ impl cosmic::Application for AppModel {
                             } else if state.sharing_pid.is_some() {
                                 log::debug!("Adding 'Stop Mirroring' button to popup");
                                 content = content.add(widget::button::text("Stop Mirroring").on_press(Message::StopMirror));
-                                if let Some(port) = state.sharing_port {
-                                    log::debug!("Adding sharing URL to popup: port={}", port);
-                                    let api = state.api_port.unwrap_or(port);
-                                    content = content.add(widget::text(format!("Video Port: {} | API Port: {}", port, api)).width(Length::Fill));
-                                    content = content.add(widget::button::text("Open in Browser").on_press(Message::OpenBrowser));
-                                }
+if let Some(port) = state.sharing_port {
+    log::debug!("Adding sharing URL and full viewer URL to popup: port={}", port);
+    let api = state.api_port.unwrap_or(port);
+
+    // Determine local IP for user-friendly URL
+let lan_url = if let Some(ip) = local_ipaddress::get() {
+    format!("http://{}:{}/?port={}&api={}", ip, api, port, api)
+} else {
+    format!("http://localhost:{}/?port={}&api={}", api, port, api)
+};
+
+    content = content.add(widget::text(format!("Viewer URL: {}", lan_url)).width(Length::Fill));
+    content = content.add(widget::text(format!("Video Port: {} | API Port: {}", port, api)).width(Length::Fill));
+    content = content.add(widget::button::text("Open in Browser").on_press(Message::OpenBrowser));
+}
                             } else {
                                 log::debug!("Adding 'Start Mirroring' button to popup");
                                 content = content.add(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
@@ -373,6 +382,17 @@ Access-Control-Allow-Origin: *
 }
 
 
+use axum::response::Html;
+use tokio::fs;
+
+async fn viewer_handler() -> Result<Html<String>, axum::http::StatusCode> {
+    // Adjust the path as needed; here, the file is served from the repo root.
+    match fs::read_to_string("viewer.html").await {
+        Ok(content) => Ok(Html(content)),
+        Err(_) => Err(axum::http::StatusCode::NOT_FOUND)
+    }
+}
+
 fn start_axum_server(state: AppState) -> Result<u16, String> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -380,9 +400,10 @@ fn start_axum_server(state: AppState) -> Result<u16, String> {
         rt.block_on(async move {
             let app = axum::Router::new()
                 .route("/input", axum::routing::post(input_handler))
+                .route("/viewer.html", axum::routing::get(viewer_handler))
+                .route("/", axum::routing::get(viewer_handler)) // convenience: allow / as the viewer
                 .layer(tower_http::cors::CorsLayer::permissive())
                 .with_state(state);
-            
             let axum_listener = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
             let app_port = axum_listener.local_addr().unwrap().port();
             let _ = tx.send(app_port);

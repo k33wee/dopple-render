@@ -24,3 +24,5 @@ tokio-util = { version = "0.7.18", features = ["io"] }
 uinput = "0.1.3"
 
 # iced is provided by libcosmic and should NOT be added here!
+
+local_ipaddress = "0.1.3"
