@@ -1,5 +1,5 @@
-mod window;
-use window::AppModel;
+mod app;
+use app::AppModel;
 
 fn main() -> cosmic::iced::Result {
     let env = env_logger::Env::default()
