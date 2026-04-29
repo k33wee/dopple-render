@@ -1,10 +1,13 @@
-use ashpd::desktop::screencast::{CursorMode, Screencast, SourceType, SelectSourcesOptions, StartCastOptions, OpenPipeWireRemoteOptions};
 use ashpd::desktop::PersistMode;
+use ashpd::desktop::screencast::{
+    CursorMode, OpenPipeWireRemoteOptions, Screencast, SelectSourcesOptions, SourceType,
+    StartCastOptions,
+};
 use std::net::TcpListener;
 use std::os::fd::IntoRawFd;
 use std::process::{Command, Stdio};
 
-use crate::app::server::{start_axum_server, start_raw_video_proxy, AppState};
+use crate::app::server::{AppState, start_axum_server, start_raw_video_proxy};
 
 pub async fn request_screencast(
     restore_token: Option<String>,
@@ -57,7 +60,11 @@ pub async fn request_screencast(
         .map_err(|e| format!("Failed to select sources: {}", e))?;
 
     let start_result = proxy
-        .start(&session, Some(&ashpd::WindowIdentifier::from_xid(0)), StartCastOptions::default())
+        .start(
+            &session,
+            Some(&ashpd::WindowIdentifier::from_xid(0)),
+            StartCastOptions::default(),
+        )
         .await
         .map_err(|e| format!("Failed to start screencast: {}", e))?;
 
@@ -94,7 +101,10 @@ pub async fn request_screencast(
     let node_id = node_id.ok_or("No streams available from portal".to_string())?;
     log::info!("Using PipeWire node ID: {}", node_id);
 
-    match proxy.open_pipe_wire_remote(&session, OpenPipeWireRemoteOptions::default()).await {
+    match proxy
+        .open_pipe_wire_remote(&session, OpenPipeWireRemoteOptions::default())
+        .await
+    {
         Ok(owned_fd) => {
             let fd = owned_fd.into_raw_fd();
             info.push_str(&format!("pipewire_fd={}; ", fd));
@@ -163,7 +173,7 @@ pub async fn request_screencast(
                 .unwrap();
 
             let app_state = AppState {
-                gst_port: gst_port,
+                _gst_port: gst_port,
                 device: std::sync::Arc::new(tokio::sync::Mutex::new(uinput_dev)),
                 width,
                 height,
