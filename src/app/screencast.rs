@@ -1,4 +1,5 @@
-use ashpd::desktop::screencast::{CursorMode, PersistMode, Screencast, SourceType};
+use ashpd::desktop::screencast::{CursorMode, Screencast, SourceType, SelectSourcesOptions, StartCastOptions, OpenPipeWireRemoteOptions};
+use ashpd::desktop::PersistMode;
 use std::net::TcpListener;
 use std::os::fd::IntoRawFd;
 use std::process::{Command, Stdio};
@@ -23,7 +24,7 @@ pub async fn request_screencast(
         .map_err(|e| format!("Failed to create Screencast proxy: {}", e))?;
 
     let session = proxy
-        .create_session()
+        .create_session(Default::default())
         .await
         .map_err(|e| format!("Failed to create session: {}", e))?;
 
@@ -45,17 +46,18 @@ pub async fn request_screencast(
     proxy
         .select_sources(
             &session,
-            cursor_mode,
-            SourceType::Monitor | SourceType::Window,
-            true,
-            restore_token.as_deref(),
-            PersistMode::ExplicitlyRevoked,
+            SelectSourcesOptions::default()
+                .set_cursor_mode(cursor_mode)
+                .set_sources(SourceType::Monitor | SourceType::Window)
+                .set_multiple(true)
+                .set_restore_token(restore_token.as_deref())
+                .set_persist_mode(PersistMode::DoNot),
         )
         .await
         .map_err(|e| format!("Failed to select sources: {}", e))?;
 
     let start_result = proxy
-        .start(&session, &ashpd::WindowIdentifier::default())
+        .start(&session, Some(&ashpd::WindowIdentifier::from_xid(0)), StartCastOptions::default())
         .await
         .map_err(|e| format!("Failed to start screencast: {}", e))?;
 
@@ -92,7 +94,7 @@ pub async fn request_screencast(
     let node_id = node_id.ok_or("No streams available from portal".to_string())?;
     log::info!("Using PipeWire node ID: {}", node_id);
 
-    match proxy.open_pipe_wire_remote(&session).await {
+    match proxy.open_pipe_wire_remote(&session, OpenPipeWireRemoteOptions::default()).await {
         Ok(owned_fd) => {
             let fd = owned_fd.into_raw_fd();
             info.push_str(&format!("pipewire_fd={}; ", fd));
