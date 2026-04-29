@@ -1,6 +1,6 @@
 use crate::app::Message;
-use cosmic::iced::window::Id;
 use cosmic::iced::Subscription;
+use cosmic::iced::window::Id;
 use cosmic::iced::{Length, Rectangle};
 use cosmic::prelude::*;
 use cosmic::surface::action::{app_popup, destroy_popup};
