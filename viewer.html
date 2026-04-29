@@ -5,49 +5,62 @@
     <style>
         body {
             margin: 0;
-            padding: 20px;
+            padding: 0;
             background: #1a1a1a;
             color: #fff;
             font-family: Arial, sans-serif;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            min-height: 100vh;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
         }
         h1 {
             margin-bottom: 20px;
         }
         #stream-container {
-            max-width: 95vw;
-            max-height: 80vh;
-            border: 2px solid #444;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            width: 100vw;
+            height: 100vh;
+            border: none;
             display: none;
-            position: relative;
+            background: #1a1a1a;
+            z-index: 1;
         }
         #stream-container.visible {
             display: block;
         }
         #stream {
-            width: 100%;
-            height: auto;
+            width: 100vw;
+            height: 100vh;
+            object-fit: contain;
+            background: #191919;
+            user-select: none;
             display: block;
         }
-        .info {
-            margin-top: 10px;
-            color: #888;
+        #info {
+            position: absolute;
+            left: 0; right: 0;
+            bottom: 0;
+            margin: 0;
+            padding: 16px 22px;
+            background: rgba(0, 0, 0, 0.65);
+            color: #ccc;
+            font-size: 1.05rem;
+            text-align: left;
+            z-index: 2;
+            pointer-events: none;
         }
-        .error {
-            color: #ff4444;
-            margin-top: 10px;
+        #info.error {
+            color: #ff8888;
+            background: rgba(40, 0, 0, 0.8);
         }
     </style>
 </head>
 <body>
-    <h1>COSMIC Screen Mirror Viewer</h1>
     <div id="stream-container">
         <img id="stream" alt="MJPEG Stream">
+        <div id="info" class="info"></div>
     </div>
-    <div id="info" class="info"></div>
     <script>
         // Check URL parameters for automatic connection
         const urlParams = new URLSearchParams(window.location.search);
@@ -75,10 +88,35 @@
                 const rect = streamImg.getBoundingClientRect();
                 const clientX = e.touches ? e.touches[0].clientX : e.clientX;
                 const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-                const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-                const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-                // Don't send outside the bounds
-                if (x < 0 || x > 1 || y < 0 || y > 1) return;
+
+                // Get natural and rendered image dimensions
+                const natW = streamImg.naturalWidth;
+                const natH = streamImg.naturalHeight;
+                const boxW = rect.width;
+                const boxH = rect.height;
+                if (!natW || !natH || !boxW || !boxH) return;
+                // Compute fitting of aspect ratio
+                const arImg = natW / natH;
+                const arBox = boxW / boxH;
+                let drawW, drawH, offsetX, offsetY;
+                if (arImg > arBox) {
+                    // fit width, bars top/bottom
+                    drawW = boxW;
+                    drawH = boxW / arImg;
+                    offsetX = 0;
+                    offsetY = (boxH - drawH) / 2;
+                } else {
+                    // fit height, bars left/right
+                    drawH = boxH;
+                    drawW = boxH * arImg;
+                    offsetY = 0;
+                    offsetX = (boxW - drawW) / 2;
+                }
+                const relX = clientX - rect.left - offsetX;
+                const relY = clientY - rect.top - offsetY;
+                if (relX < 0 || relY < 0 || relX > drawW || relY > drawH) return; // Outside active video area
+                const x = relX / drawW;
+                const y = relY / drawH;
                 const host = window.location.hostname || '127.0.0.1';
                 fetch(`http://${host}:${currentApiPort}/input`, {
                     method: 'POST',
