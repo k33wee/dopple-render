@@ -9,7 +9,10 @@ pub struct SelectedStream {
     pub stream_position: Option<(i32, i32)>,
 }
 
-pub fn extract_selected_stream(streams: &[Stream], info: &mut String) -> Result<SelectedStream, String> {
+pub fn extract_selected_stream(
+    streams: &[Stream],
+    info: &mut String,
+) -> Result<SelectedStream, String> {
     let mut node_id: Option<u32> = None;
     let mut width = 1920.0;
     let mut height = 1080.0;

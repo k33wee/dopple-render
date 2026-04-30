@@ -9,9 +9,7 @@ use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, protocol::wl_regi
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_handle_v1, ext_foreign_toplevel_list_v1,
 };
-use wayland_protocols::xdg::xdg_output::zv1::client::{
-    zxdg_output_manager_v1, zxdg_output_v1,
-};
+use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1, zxdg_output_v1};
 
 #[derive(Debug, Clone, Default)]
 struct WindowData {
@@ -78,7 +76,9 @@ impl Dispatch<ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1, ()> for Wa
 
             if let Some(cosmic_info) = &state.cosmic_info {
                 let cosmic_handle = cosmic_info.get_cosmic_toplevel(&toplevel, qh, ());
-                state.cosmic_to_ext.insert(cosmic_handle.id(), toplevel.id());
+                state
+                    .cosmic_to_ext
+                    .insert(cosmic_handle.id(), toplevel.id());
             }
         }
     }
@@ -259,8 +259,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for WatcherState {
         } = event
         {
             if interface == "zcosmic_toplevel_info_v1" {
-                let manager =
-                    registry.bind::<zcosmic_toplevel_info_v1::ZcosmicToplevelInfoV1, _, _>(
+                let manager = registry
+                    .bind::<zcosmic_toplevel_info_v1::ZcosmicToplevelInfoV1, _, _>(
                         name,
                         version,
                         qh,

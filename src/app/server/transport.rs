@@ -19,8 +19,7 @@ Access-Control-Allow-Origin: *
                 if client_stream.write_all(header.as_bytes()).is_err() {
                     return;
                 }
-                if let Ok(mut gst_stream) = std::net::TcpStream::connect(("127.0.0.1", gst_port))
-                {
+                if let Ok(mut gst_stream) = std::net::TcpStream::connect(("127.0.0.1", gst_port)) {
                     let _ = std::io::copy(&mut gst_stream, &mut client_stream);
                 }
             });

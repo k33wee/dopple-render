@@ -1,11 +1,11 @@
 use super::model::AppModel;
 use crate::app::Message;
-use cosmic::theme;
 use cosmic::iced::Subscription;
 use cosmic::iced::window::Id;
 use cosmic::iced::{Length, Rectangle};
 use cosmic::prelude::*;
 use cosmic::surface::action::{app_popup, destroy_popup};
+use cosmic::theme;
 use cosmic::widget;
 use wl_clipboard_rs::copy::{MimeType, Options, Source};
 
@@ -97,13 +97,13 @@ impl cosmic::Application for AppModel {
                     log::debug!("Clearing popup state for id {:?}", id);
                     self.popup = None;
                 }
-                cosmic::task::message(cosmic::Action::Cosmic(
-                    cosmic::app::Action::Surface(cosmic::surface::Action::DestroyPopup(id)),
-                ))
+                cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(
+                    cosmic::surface::Action::DestroyPopup(id),
+                )))
             }
-            Message::Surface(a) => cosmic::task::message(cosmic::Action::Cosmic(
-                cosmic::app::Action::Surface(a),
-            )),
+            Message::Surface(a) => {
+                cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(a)))
+            }
             Message::MirrorReady(Ok((info, port, api_port, pid, token, api_shutdown_tx))) => {
                 self.capturing = false;
                 self.error = None;
@@ -374,8 +374,8 @@ impl cosmic::Application for AppModel {
         if self.capturing {
             content = content.push(widget::text("Mirroring...").width(Length::Fill));
         } else {
-            content =
-                content.push(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
+            content = content
+                .push(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
         }
         if let Some(e) = &self.error {
             content = content.push(widget::text(format!("Error: {}", e)).width(Length::Fill));

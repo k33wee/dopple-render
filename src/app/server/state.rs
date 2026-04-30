@@ -6,9 +6,8 @@ pub struct AppState {
     pub height: f64,
     pub is_window: bool,
     pub stream_position: Option<(i32, i32)>,
-    pub active_geometry: std::sync::Arc<
-        std::sync::Mutex<Option<crate::app::window_watcher::WindowGeometry>>,
-    >,
+    pub active_geometry:
+        std::sync::Arc<std::sync::Mutex<Option<crate::app::window_watcher::WindowGeometry>>>,
     pub screen_size: std::sync::Arc<std::sync::Mutex<(i32, i32)>>,
 }
 
