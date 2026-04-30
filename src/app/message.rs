@@ -14,7 +14,6 @@ pub type MirrorResult = Result<
 pub enum Message {
     StartMirror,
     StopMirror,
-    OpenBrowser,
     MirrorReady(MirrorResult),
     Surface(cosmic::surface::Action),
     CopyUrlRequested(String),

@@ -1,12 +1,12 @@
 use super::model::AppModel;
 use crate::app::Message;
+use cosmic::theme;
 use cosmic::iced::Subscription;
 use cosmic::iced::window::Id;
 use cosmic::iced::{Length, Rectangle};
 use cosmic::prelude::*;
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::widget;
-use std::process::Command;
 use wl_clipboard_rs::copy::{MimeType, Options, Source};
 
 fn build_lan_url(api: u16, port: u16) -> String {
@@ -174,26 +174,6 @@ impl cosmic::Application for AppModel {
                 self.status = Some("Stopped sharing".to_string());
                 Task::none()
             }
-            Message::OpenBrowser => {
-                if let Some(port) = self.sharing_port {
-                    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-                    let viewer_path = format!("{}/.local/share/dopple-render/viewer.html", home);
-                    let fallback_path = "/tmp/mjpeg_viewer.html";
-
-                    let path = if std::path::Path::new(&viewer_path).exists() {
-                        viewer_path
-                    } else {
-                        fallback_path.to_string()
-                    };
-
-                    let url = format!("file://{}?port={}", path, port);
-                    log::info!("Opening browser with URL: {}", url);
-                    let _ = Command::new("xdg-open").arg(&url).spawn();
-                } else {
-                    log::warn!("Cannot open browser: no sharing port available");
-                }
-                Task::none()
-            }
         }
     }
 
@@ -243,77 +223,131 @@ impl cosmic::Application for AppModel {
                                 state.sharing_pid,
                                 state.sharing_port
                             );
-                            let mut content = widget::column::with_capacity(12)
-                                .spacing(12)
-                                .padding(12)
+                            let mut content = widget::column::with_capacity(20)
+                                .spacing(10)
+                                .padding([10, 10])
                                 .width(Length::Fill);
 
                             if state.capturing {
-                                content = content
+                                let header = widget::column::with_capacity(3)
+                                    .spacing(8)
                                     .push(widget::text::title3("Starting mirroring..."))
                                     .push(widget::text(
                                         "Grant permission in the portal dialog to continue.",
-                                    ));
+                                    ))
+                                    .push(widget::text::caption("Waiting for permission"));
+
+                                content = content.push(
+                                    widget::container(header)
+                                        .width(Length::Fill)
+                                        .class(theme::Container::Card)
+                                        .padding(16),
+                                );
                             } else if let Some(port) = state.sharing_port {
                                 let share_url = state
                                     .share_url
                                     .clone()
                                     .unwrap_or_else(|| build_lan_url(state.api_port.unwrap_or(port), port));
 
-                                content = content
+                                let live_header = widget::column::with_capacity(2)
+                                    .spacing(6)
                                     .push(widget::text::title3("Mirror is live"))
                                     .push(widget::text("Scan the QR code from another device."));
 
+                                content = content.push(
+                                    widget::container(live_header)
+                                        .width(Length::Fill)
+                                        .class(theme::Container::Card)
+                                        .padding(16),
+                                );
+
                                 if let Some(qr_data) = &state.qr_data {
-                                    content = content.push(
-                                        widget::container(widget::qr_code(qr_data).total_size(168))
-                                            .width(Length::Fill)
-                                            .center_x(Length::Fill),
-                                    );
+                                    let qr_sheet = widget::container(
+                                        widget::column::with_capacity(1)
+                                            .push(
+                                                widget::container(
+                                                    widget::qr_code(qr_data).total_size(176),
+                                                )
+                                                .width(Length::Fill)
+                                                .center_x(Length::Fill),
+                                            ),
+                                    )
+                                    .width(Length::Fill)
+                                    .class(theme::Container::Card)
+                                    .padding(12);
+                                    content = content.push(qr_sheet);
                                 }
 
-                                content = content
-                                    .push(widget::text("Viewer URL:"))
-                                    .push(widget::text(share_url.clone()).size(14));
+                                let url_sheet = widget::container(
+                                    widget::column::with_capacity(2)
+                                        .spacing(6)
+                                        .push(widget::text("Viewer URL:"))
+                                        .push(widget::text(share_url.clone()).size(14).width(Length::Fill)),
+                                )
+                                .width(Length::Fill)
+                                .class(theme::Container::Card)
+                                .padding(12);
+                                content = content.push(url_sheet);
+
+                                let action_row = widget::row::with_capacity(2)
+                                    .spacing(8)
+                                    .width(Length::Fill)
+                                    .push(
+                                        widget::button::standard("Copy URL")
+                                            .width(Length::FillPortion(1))
+                                            .on_press(Message::CopyUrlRequested(share_url.clone())),
+                                    )
+                                    .push(
+                                        widget::button::destructive("Stop Mirroring")
+                                            .width(Length::FillPortion(1))
+                                            .on_press(Message::StopMirror),
+                                    );
 
                                 content = content.push(
-                                    widget::button::text("Copy URL")
-                                        .on_press(Message::CopyUrlRequested(share_url.clone())),
-                                );
-                                content = content.push(
-                                    widget::button::text("Open in Browser")
-                                        .on_press(Message::OpenBrowser),
-                                );
-                                content = content.push(
-                                    widget::button::text("Stop Mirroring")
-                                        .on_press(Message::StopMirror),
+                                    widget::container(action_row)
+                                        .width(Length::Fill)
+                                        .class(theme::Container::Card)
+                                        .padding(12),
                                 );
                             } else {
-                                content = content
+                                let intro = widget::column::with_capacity(3)
+                                    .spacing(8)
                                     .push(widget::text::title3("Dopple Render"))
                                     .push(widget::text("Start sharing and connect from any device."))
+                                    .push(widget::text::caption("A QR code will be generated automatically."));
+
+                                content = content
                                     .push(
-                                        widget::button::text("Start Mirroring")
+                                        widget::container(intro)
+                                            .width(Length::Fill)
+                                            .class(theme::Container::Card)
+                                            .padding(16),
+                                    )
+                                    .push(
+                                        widget::button::suggested("Start Mirroring")
+                                            .width(Length::Fill)
                                             .on_press(Message::StartMirror),
                                     );
                             }
 
                             if let Some(e) = &state.error {
                                 content = content
-                                    .push(widget::text(format!("Error: {}", e)).width(Length::Fill));
+                                    .push(
+                                        widget::container(
+                                            widget::text(format!("Error: {}", e)).width(Length::Fill),
+                                        )
+                                        .class(theme::Container::Card)
+                                        .padding(12),
+                                    );
                             }
                             if let Some(s) = &state.status {
                                 content = content
-                                    .push(widget::text(format!("Status: {}", s)).width(Length::Fill));
+                                    .push(widget::text(format!("Status: {}", s)).width(Length::Fill).size(13));
                             }
                             if state.sharing_port.is_some()
                                 && let Some(details) = &state.session_details
                             {
-                                content = content.push(widget::text(format!(
-                                    "Session details: {}",
-                                    details
-                                ))
-                                .size(12));
+                                content = content.push(widget::text(format!("Session details: {}", details)).size(12));
                             }
                             Element::from(state.core.applet.popup_container(content))
                                 .map(cosmic::Action::App)
