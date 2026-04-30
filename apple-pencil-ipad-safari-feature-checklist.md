@@ -104,12 +104,33 @@
 
 ## 🧑‍💻 Implementation Notes
 
+- **Dual Support – Pencil & Finger:**
+  - Features implemented using the Pointer Events API will work for both Apple Pencil (`pointerType: "pen"`) and finger/touch (`pointerType: "touch"`).
+  - Unless you explicitly filter for only one input type, your UI will support both Pencil and finger by default!
+  - Do not use CSS (`touch-action: none;`) or JS to block touch unless you want a Pencil-only area.
+  - **Recommended:** Test with both finger and Pencil. Design UI and controls so they remain usable by either.
 - **Pointer Events:** All interactive features should use Pointer Events API (`pointerType: "pen"`) for precise Pencil handling.
 - **Scribble & Input:** iPadOS adds native handwriting-to-text everywhere, but ensure input fields are not explicitly blocking it (e.g., with `readonly`).
 - **Context Menu:** Fallback to custom time-based trigger for Pencil; Safari’s default context menu appears on finger tap-and-hold (not Pencil).
 - **No Hover API:** Hover is **not supported** on Air 4 (M1 iPad Pro or newer only). Design without hover-only behaviors.
 - **Hardware double-tap:** Not accessible to Safari (Web APIs don’t expose Pencil 2’s hardware double-tap).
 - **Accessibility:** Test all UI for screen reader, contrast, and keyboard navigation compatibility.
+
+### Example Event Handling
+
+```js
+// Listen for both pencil and finger events
+myElement.addEventListener("pointerdown", (evt) => {
+  if (evt.pointerType === "pen") {
+    // Pencil-specific (e.g., pressure/annotation)
+  } else if (evt.pointerType === "touch") {
+    // Finger-specific
+  }
+  // For all: shared code here (tap, drag, etc.)
+});
+```
+
+- Most standard browser and form actions "just work" with either input.
 
 ---
 
