@@ -9,6 +9,24 @@ use cosmic::widget;
 use std::process::Command;
 use wl_clipboard_rs::copy::{MimeType, Options, Source};
 
+fn build_lan_url(api: u16, port: u16) -> String {
+    if let Some(ip) = local_ipaddress::get() {
+        format!("http://{}:{}/?port={}&api={}", ip, api, port, api)
+    } else {
+        format!("http://localhost:{}/?port={}&api={}", api, port, api)
+    }
+}
+
+fn build_qr_data(url: &str) -> Option<cosmic::widget::qr_code::Data> {
+    match cosmic::widget::qr_code::Data::new(url) {
+        Ok(data) => Some(data),
+        Err(err) => {
+            log::warn!("Failed to generate QR code from URL: {}", err);
+            None
+        }
+    }
+}
+
 impl cosmic::Application for AppModel {
     type Executor = cosmic::executor::Default;
     type Flags = ();
@@ -39,6 +57,9 @@ impl cosmic::Application for AppModel {
                 sharing_port: None,
                 api_port: None,
                 restore_token: None,
+                share_url: None,
+                qr_data: None,
+                session_details: None,
                 axum_shutdown_tx: None,
                 axum_thread: None,
             },
@@ -59,7 +80,11 @@ impl cosmic::Application for AppModel {
             }
             Message::StartMirror => {
                 self.capturing = true;
-                self.status = None;
+                self.status = Some("Waiting for screen-share permission...".to_string());
+                self.error = None;
+                self.share_url = None;
+                self.qr_data = None;
+                self.session_details = None;
                 let token = self.restore_token.clone();
                 cosmic::task::future(async move {
                     cosmic::action::app(Message::MirrorReady(
@@ -82,14 +107,26 @@ impl cosmic::Application for AppModel {
             Message::MirrorReady(Ok((info, port, api_port, pid, token, api_shutdown_tx))) => {
                 self.capturing = false;
                 self.error = None;
-                self.status = Some(info);
+                self.status = Some("Mirroring is active".to_string());
                 self.sharing_port = port;
                 self.api_port = api_port;
                 self.sharing_pid = pid;
+                self.session_details = Some(info);
                 if token.is_some() {
                     self.restore_token = token;
                 }
                 self.axum_shutdown_tx = api_shutdown_tx;
+
+                if let Some(video_port) = self.sharing_port {
+                    let api = self.api_port.unwrap_or(video_port);
+                    let lan_url = build_lan_url(api, video_port);
+                    self.qr_data = build_qr_data(&lan_url);
+                    self.share_url = Some(lan_url);
+                } else {
+                    self.qr_data = None;
+                    self.share_url = None;
+                }
+
                 Task::none()
             }
             Message::MirrorReady(Err(e)) => {
@@ -99,6 +136,9 @@ impl cosmic::Application for AppModel {
                 self.sharing_port = None;
                 self.api_port = None;
                 self.sharing_pid = None;
+                self.share_url = None;
+                self.qr_data = None;
+                self.session_details = None;
                 Task::none()
             }
             Message::StopMirror => {
@@ -120,6 +160,9 @@ impl cosmic::Application for AppModel {
                 self.sharing_port = None;
                 self.api_port = None;
                 self.restore_token = None;
+                self.share_url = None;
+                self.qr_data = None;
+                self.session_details = None;
 
                 if let Some(tx) = self.axum_shutdown_tx.take() {
                     let _ = tx.send(());
@@ -200,54 +243,77 @@ impl cosmic::Application for AppModel {
                                 state.sharing_pid,
                                 state.sharing_port
                             );
-                            let mut content = widget::list_column();
+                            let mut content = widget::column::with_capacity(12)
+                                .spacing(12)
+                                .padding(12)
+                                .width(Length::Fill);
 
                             if state.capturing {
-                                log::debug!("Adding 'Mirroring...' text to popup");
-                                content =
-                                    content.add(widget::text("Mirroring...").width(Length::Fill));
+                                content = content
+                                    .push(widget::text::title3("Starting mirroring..."))
+                                    .push(widget::text(
+                                        "Grant permission in the portal dialog to continue.",
+                                    ));
                             } else if let Some(port) = state.sharing_port {
-                                log::debug!("Adding 'Stop Mirroring' button to popup");
-                                content = content.add(
-                                    widget::button::text("Stop Mirroring")
-                                        .on_press(Message::StopMirror),
-                                );
-                                log::debug!(
-                                    "Adding sharing URL and full viewer URL to popup: port={}",
-                                    port
-                                );
-                                let api = state.api_port.unwrap_or(port);
+                                let share_url = state
+                                    .share_url
+                                    .clone()
+                                    .unwrap_or_else(|| build_lan_url(state.api_port.unwrap_or(port), port));
 
-                                let lan_url = if let Some(ip) = local_ipaddress::get() {
-                                    format!("http://{}:{}/?port={}&api={}", ip, api, port, api)
-                                } else {
-                                    format!("http://localhost:{}/?port={}&api={}", api, port, api)
-                                };
+                                content = content
+                                    .push(widget::text::title3("Mirror is live"))
+                                    .push(widget::text("Scan the QR code from another device."));
 
-                                content = content.add(widget::text("Viewer URL:").width(Length::Fill));
-                                content = content.add(widget::text(lan_url.clone()).width(Length::Fill));
-                                content = content.add(
+                                if let Some(qr_data) = &state.qr_data {
+                                    content = content.push(
+                                        widget::container(widget::qr_code(qr_data).total_size(168))
+                                            .width(Length::Fill)
+                                            .center_x(Length::Fill),
+                                    );
+                                }
+
+                                content = content
+                                    .push(widget::text("Viewer URL:"))
+                                    .push(widget::text(share_url.clone()).size(14));
+
+                                content = content.push(
                                     widget::button::text("Copy URL")
-                                        .on_press(Message::CopyUrlRequested(lan_url.clone())),
+                                        .on_press(Message::CopyUrlRequested(share_url.clone())),
                                 );
-                                content = content.add(
+                                content = content.push(
                                     widget::button::text("Open in Browser")
                                         .on_press(Message::OpenBrowser),
                                 );
-                            } else {
-                                log::debug!("Adding 'Start Mirroring' button to popup");
-                                content = content.add(
-                                    widget::button::text("Start Mirroring")
-                                        .on_press(Message::StartMirror),
+                                content = content.push(
+                                    widget::button::text("Stop Mirroring")
+                                        .on_press(Message::StopMirror),
                                 );
+                            } else {
+                                content = content
+                                    .push(widget::text::title3("Dopple Render"))
+                                    .push(widget::text("Start sharing and connect from any device."))
+                                    .push(
+                                        widget::button::text("Start Mirroring")
+                                            .on_press(Message::StartMirror),
+                                    );
                             }
+
                             if let Some(e) = &state.error {
                                 content = content
-                                    .add(widget::text(format!("Error: {}", e)).width(Length::Fill));
+                                    .push(widget::text(format!("Error: {}", e)).width(Length::Fill));
                             }
                             if let Some(s) = &state.status {
                                 content = content
-                                    .add(widget::text(format!("Status: {}", s)).width(Length::Fill));
+                                    .push(widget::text(format!("Status: {}", s)).width(Length::Fill));
+                            }
+                            if state.sharing_port.is_some()
+                                && let Some(details) = &state.session_details
+                            {
+                                content = content.push(widget::text(format!(
+                                    "Session details: {}",
+                                    details
+                                ))
+                                .size(12));
                             }
                             Element::from(state.core.applet.popup_container(content))
                                 .map(cosmic::Action::App)
@@ -269,16 +335,16 @@ impl cosmic::Application for AppModel {
     }
 
     fn view_window(&self, _id: cosmic::iced::window::Id) -> Element<'_, Self::Message> {
-        let mut content = widget::list_column();
+        let mut content = widget::column::with_capacity(4).spacing(8);
 
         if self.capturing {
-            content = content.add(widget::text("Mirroring...").width(Length::Fill));
+            content = content.push(widget::text("Mirroring...").width(Length::Fill));
         } else {
             content =
-                content.add(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
+                content.push(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
         }
         if let Some(e) = &self.error {
-            content = content.add(widget::text(format!("Error: {}", e)).width(Length::Fill));
+            content = content.push(widget::text(format!("Error: {}", e)).width(Length::Fill));
         }
         self.core.applet.popup_container(content).into()
     }
