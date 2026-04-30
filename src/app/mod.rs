@@ -1,6 +1,7 @@
 pub mod screencast;
 pub mod server;
 pub mod ui;
+pub mod window_watcher;
 
 pub use ui::AppModel;
 

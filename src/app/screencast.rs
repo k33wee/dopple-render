@@ -8,6 +8,7 @@ use std::os::fd::IntoRawFd;
 use std::process::{Command, Stdio};
 
 use crate::app::server::{AppState, start_axum_server, start_raw_video_proxy};
+use crate::app::window_watcher::spawn_watcher;
 
 pub async fn request_screencast(
     restore_token: Option<String>,
@@ -165,18 +166,24 @@ pub async fn request_screencast(
                 .unwrap()
                 .event(uinput::event::absolute::Position::X)
                 .unwrap()
-                .max(width as i32)
+                .max(32767)
                 .event(uinput::event::absolute::Position::Y)
                 .unwrap()
-                .max(height as i32)
+                .max(32767)
                 .create()
                 .unwrap();
+
+            let watcher_data = spawn_watcher();
+            let active_geometry = watcher_data.active_geometry;
+            let screen_size = watcher_data.screen_size;
 
             let app_state = AppState {
                 _gst_port: gst_port,
                 device: std::sync::Arc::new(tokio::sync::Mutex::new(uinput_dev)),
                 width,
                 height,
+                active_geometry,
+                screen_size,
             };
 
             let (api_shutdown_tx, api_shutdown_rx) = std::sync::mpsc::channel();

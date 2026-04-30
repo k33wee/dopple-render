@@ -1047,7 +1047,7 @@ version = "0.2.0"
 source = "git+https://github.com/pop-os/cosmic-protocols?rev=160b086#160b086abe03cd34a8a375d7fbe47b24308d1f38"
 dependencies = [
  "bitflags 2.11.1",
- "cosmic-protocols",
+ "cosmic-protocols 0.2.0 (git+https://github.com/pop-os/cosmic-protocols?rev=160b086)",
  "libc",
  "smithay-client-toolkit",
  "wayland-client",
@@ -1116,6 +1116,20 @@ dependencies = [
 name = "cosmic-protocols"
 version = "0.2.0"
 source = "git+https://github.com/pop-os/cosmic-protocols?rev=160b086#160b086abe03cd34a8a375d7fbe47b24308d1f38"
+dependencies = [
+ "bitflags 2.11.1",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-scanner",
+ "wayland-server",
+]
+
+[[package]]
+name = "cosmic-protocols"
+version = "0.2.0"
+source = "git+https://github.com/pop-os/cosmic-protocols#160b086abe03cd34a8a375d7fbe47b24308d1f38"
 dependencies = [
  "bitflags 2.11.1",
  "wayland-backend",
@@ -1426,6 +1440,7 @@ version = "0.1.0"
 dependencies = [
  "ashpd 0.13.10",
  "axum",
+ "cosmic-protocols 0.2.0 (git+https://github.com/pop-os/cosmic-protocols)",
  "env_logger",
  "libc",
  "libcosmic",
@@ -1442,6 +1457,8 @@ dependencies = [
  "tower-http",
  "tracing",
  "uinput",
+ "wayland-client",
+ "wayland-protocols",
  "wl-clipboard-rs",
 ]
 
