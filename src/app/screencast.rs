@@ -79,6 +79,8 @@ pub async fn request_screencast(
     let mut node_id: Option<u32> = None;
     let mut width = 1920.0;
     let mut height = 1080.0;
+    let mut is_window = false;
+    let mut stream_position = None;
 
     for stream in response.streams() {
         let line = format!(
@@ -95,6 +97,12 @@ pub async fn request_screencast(
             if let Some(sz) = stream.size() {
                 width = sz.0 as f64;
                 height = sz.1 as f64;
+            }
+            if let Some(pos) = stream.position() {
+                stream_position = Some(pos);
+            }
+            if let Some(st) = stream.source_type() {
+                is_window = matches!(st, SourceType::Window);
             }
         }
     }
@@ -182,6 +190,8 @@ pub async fn request_screencast(
                 device: std::sync::Arc::new(tokio::sync::Mutex::new(uinput_dev)),
                 width,
                 height,
+                is_window,
+                stream_position,
                 active_geometry,
                 screen_size,
             };

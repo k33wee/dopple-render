@@ -4,6 +4,8 @@ pub struct AppState {
     pub device: std::sync::Arc<tokio::sync::Mutex<uinput::Device>>,
     pub width: f64,
     pub height: f64,
+    pub is_window: bool,
+    pub stream_position: Option<(i32, i32)>,
     pub active_geometry: std::sync::Arc<std::sync::Mutex<Option<crate::app::window_watcher::WindowGeometry>>>,
     pub screen_size: std::sync::Arc<std::sync::Mutex<(i32, i32)>>,
 }
@@ -21,25 +23,43 @@ pub async fn input_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
     axum::extract::Json(event): axum::extract::Json<InputEvent>,
 ) -> impl axum::response::IntoResponse {
-    let active_geom = *state.active_geometry.lock().unwrap();
     let screen_sz = *state.screen_size.lock().unwrap();
     
     // We created uinput with max = 32767
     let max_val = 32767.0;
+    
+    let screen_w = if screen_sz.0 > 0 { screen_sz.0 as f64 } else { state.width };
+    let screen_h = if screen_sz.1 > 0 { screen_sz.1 as f64 } else { state.height };
 
-    let (abs_x, abs_y) = if let Some(geom) = active_geom {
-        let target_x = geom.x as f64 + (event.x * geom.width as f64);
-        let target_y = geom.y as f64 + (event.y * geom.height as f64);
-        
-        let screen_w = if screen_sz.0 > 0 { screen_sz.0 as f64 } else { state.width };
-        let screen_h = if screen_sz.1 > 0 { screen_sz.1 as f64 } else { state.height };
+    let (abs_x, abs_y) = if state.is_window {
+        let active_geom = *state.active_geometry.lock().unwrap();
+        if let Some(geom) = active_geom {
+            let target_x = geom.x as f64 + (event.x * geom.width as f64);
+            let target_y = geom.y as f64 + (event.y * geom.height as f64);
+            
+            let x = (target_x / screen_w) * max_val;
+            let y = (target_y / screen_h) * max_val;
+            (x as i32, y as i32)
+        } else {
+            let x = event.x * max_val;
+            let y = event.y * max_val;
+            (x as i32, y as i32)
+        }
+    } else {
+        // Full screen / Monitor
+        let target_x = if let Some(pos) = state.stream_position {
+            pos.0 as f64 + (event.x * state.width)
+        } else {
+            event.x * state.width
+        };
+        let target_y = if let Some(pos) = state.stream_position {
+            pos.1 as f64 + (event.y * state.height)
+        } else {
+            event.y * state.height
+        };
 
         let x = (target_x / screen_w) * max_val;
         let y = (target_y / screen_h) * max_val;
-        (x as i32, y as i32)
-    } else {
-        let x = event.x * max_val;
-        let y = event.y * max_val;
         (x as i32, y as i32)
     };
 

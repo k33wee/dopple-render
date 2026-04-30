@@ -51,7 +51,6 @@ struct WatcherState {
     xdg_output_manager: Option<zxdg_output_manager_v1::ZxdgOutputManagerV1>,
     wl_outputs: Vec<wayland_client::protocol::wl_output::WlOutput>,
     outputs: HashMap<wayland_client::backend::ObjectId, OutputData>,
-    xdg_outputs: HashMap<wayland_client::backend::ObjectId, wayland_client::backend::ObjectId>,
     active_geometry: Arc<Mutex<Option<WindowGeometry>>>,
     screen_size: Arc<Mutex<(i32, i32)>>,
 }
@@ -317,7 +316,6 @@ pub fn spawn_watcher() -> WatcherData {
             xdg_output_manager: None,
             wl_outputs: Vec::new(),
             outputs: HashMap::new(),
-            xdg_outputs: HashMap::new(),
             active_geometry: active_geometry_clone,
             screen_size: screen_size_clone,
         };
