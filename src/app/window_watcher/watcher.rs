@@ -1,24 +1,17 @@
+use super::types::{WatcherData, WindowGeometry};
 use cosmic_protocols::toplevel_info::v1::client::{
     zcosmic_toplevel_handle_v1, zcosmic_toplevel_info_v1,
 };
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, protocol::wl_registry};
 use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
     ext_foreign_toplevel_handle_v1, ext_foreign_toplevel_list_v1,
 };
 use wayland_protocols::xdg::xdg_output::zv1::client::{
     zxdg_output_manager_v1, zxdg_output_v1,
 };
-use std::collections::HashMap;
-use wayland_client::{Connection, Dispatch, QueueHandle, protocol::wl_registry, Proxy};
-use std::sync::{Arc, Mutex};
-use std::thread;
-
-#[derive(Debug, Clone, Copy, Default)]
-pub struct WindowGeometry {
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-}
 
 #[derive(Debug, Clone, Default)]
 struct WindowData {
@@ -30,18 +23,12 @@ struct WindowData {
     is_focused: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct OutputData {
     x: i32,
     y: i32,
     width: i32,
     height: i32,
-}
-
-impl Default for OutputData {
-    fn default() -> Self {
-        Self { x: 0, y: 0, width: 0, height: 0 }
-    }
 }
 
 struct WatcherState {
@@ -62,8 +49,12 @@ impl WatcherState {
         for output in self.outputs.values() {
             let right = output.x + output.width;
             let bottom = output.y + output.height;
-            if right > max_x { max_x = right; }
-            if bottom > max_y { max_y = bottom; }
+            if right > max_x {
+                max_x = right;
+            }
+            if bottom > max_y {
+                max_y = bottom;
+            }
         }
         if max_x > 0 && max_y > 0 {
             let mut sz = self.screen_size.lock().unwrap();
@@ -132,12 +123,18 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
         _qh: &QueueHandle<Self>,
     ) {
         let cosmic_id = handle.id();
-        
+
         if let Some(ext_id) = state.cosmic_to_ext.get(&cosmic_id).cloned() {
             let window = state.windows.entry(ext_id).or_default();
 
             match event {
-                zcosmic_toplevel_handle_v1::Event::Geometry { x, y, width, height, .. } => {
+                zcosmic_toplevel_handle_v1::Event::Geometry {
+                    x,
+                    y,
+                    width,
+                    height,
+                    ..
+                } => {
                     window.x = x;
                     window.y = y;
                     window.width = width;
@@ -145,7 +142,12 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
 
                     if window.is_focused {
                         let mut active = state.active_geometry.lock().unwrap();
-                        *active = Some(WindowGeometry { x, y, width, height });
+                        *active = Some(WindowGeometry {
+                            x,
+                            y,
+                            width,
+                            height,
+                        });
                     }
                 }
                 zcosmic_toplevel_handle_v1::Event::State { state: states } => {
@@ -162,14 +164,14 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
 
                     let changed = focused != window.is_focused;
                     window.is_focused = focused;
-                    
+
                     if changed && window.is_focused {
                         let mut active = state.active_geometry.lock().unwrap();
-                        *active = Some(WindowGeometry { 
-                            x: window.x, 
-                            y: window.y, 
-                            width: window.width, 
-                            height: window.height 
+                        *active = Some(WindowGeometry {
+                            x: window.x,
+                            y: window.y,
+                            width: window.width,
+                            height: window.height,
                         });
                     }
                 }
@@ -187,7 +189,8 @@ impl Dispatch<zcosmic_toplevel_info_v1::ZcosmicToplevelInfoV1, ()> for WatcherSt
         _data: &(),
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-    ) {}
+    ) {
+    }
 }
 
 impl Dispatch<zxdg_output_manager_v1::ZxdgOutputManagerV1, ()> for WatcherState {
@@ -198,7 +201,8 @@ impl Dispatch<zxdg_output_manager_v1::ZxdgOutputManagerV1, ()> for WatcherState 
         _data: &(),
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-    ) {}
+    ) {
+    }
 }
 
 impl Dispatch<zxdg_output_v1::ZxdgOutputV1, wayland_client::backend::ObjectId> for WatcherState {
@@ -235,7 +239,8 @@ impl Dispatch<wayland_client::protocol::wl_output::WlOutput, ()> for WatcherStat
         _data: &(),
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-    ) {}
+    ) {
+    }
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for WatcherState {
@@ -247,23 +252,37 @@ impl Dispatch<wl_registry::WlRegistry, ()> for WatcherState {
         _conn: &Connection,
         qh: &QueueHandle<Self>,
     ) {
-        if let wl_registry::Event::Global { name, interface, version } = event {
+        if let wl_registry::Event::Global {
+            name,
+            interface,
+            version,
+        } = event
+        {
             if interface == "zcosmic_toplevel_info_v1" {
-                let manager = registry.bind::<zcosmic_toplevel_info_v1::ZcosmicToplevelInfoV1, _, _>(
-                    name, version, qh, (),
-                );
+                let manager =
+                    registry.bind::<zcosmic_toplevel_info_v1::ZcosmicToplevelInfoV1, _, _>(
+                        name,
+                        version,
+                        qh,
+                        (),
+                    );
                 state.cosmic_info = Some(manager);
             }
             if interface == "ext_foreign_toplevel_list_v1" {
                 registry.bind::<ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1, _, _>(
-                    name, version, qh, (),
+                    name,
+                    version,
+                    qh,
+                    (),
                 );
             }
             if interface == "zxdg_output_manager_v1" {
                 let manager = registry.bind::<zxdg_output_manager_v1::ZxdgOutputManagerV1, _, _>(
-                    name, version, qh, (),
+                    name,
+                    version,
+                    qh,
+                    (),
                 );
-                // Bind existing outputs
                 for output in &state.wl_outputs {
                     manager.get_xdg_output(output, qh, output.id());
                 }
@@ -271,9 +290,12 @@ impl Dispatch<wl_registry::WlRegistry, ()> for WatcherState {
             }
             if interface == "wl_output" {
                 let output = registry.bind::<wayland_client::protocol::wl_output::WlOutput, _, _>(
-                    name, version, qh, (),
+                    name,
+                    version,
+                    qh,
+                    (),
                 );
-                
+
                 if let Some(manager) = &state.xdg_output_manager {
                     manager.get_xdg_output(&output, qh, output.id());
                 }
@@ -283,15 +305,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for WatcherState {
     }
 }
 
-pub struct WatcherData {
-    pub active_geometry: Arc<Mutex<Option<WindowGeometry>>>,
-    pub screen_size: Arc<Mutex<(i32, i32)>>,
-}
-
 pub fn spawn_watcher() -> WatcherData {
     let active_geometry = Arc::new(Mutex::new(None));
     let screen_size = Arc::new(Mutex::new((1920, 1080)));
-    
+
     let active_geometry_clone = active_geometry.clone();
     let screen_size_clone = screen_size.clone();
 

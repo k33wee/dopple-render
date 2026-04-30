@@ -1,3 +1,4 @@
+use super::model::AppModel;
 use crate::app::Message;
 use cosmic::iced::Subscription;
 use cosmic::iced::window::Id;
@@ -7,38 +8,6 @@ use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::widget;
 use std::process::Command;
 use wl_clipboard_rs::copy::{MimeType, Options, Source};
-
-pub struct AppModel {
-    core: cosmic::Core,
-    popup: Option<Id>,
-    capturing: bool,
-    error: Option<String>,
-    status: Option<String>,
-    sharing_pid: Option<u32>,
-    sharing_port: Option<u16>,
-    api_port: Option<u16>,
-    restore_token: Option<String>,
-    axum_shutdown_tx: Option<std::sync::mpsc::Sender<()>>,
-    axum_thread: Option<std::thread::JoinHandle<()>>,
-}
-
-impl Default for AppModel {
-    fn default() -> Self {
-        Self {
-            core: cosmic::Core::default(),
-            popup: None,
-            capturing: false,
-            error: None,
-            status: None,
-            sharing_pid: None,
-            sharing_port: None,
-            api_port: None,
-            restore_token: None,
-            axum_shutdown_tx: None,
-            axum_thread: None,
-        }
-    }
-}
 
 impl cosmic::Application for AppModel {
     type Executor = cosmic::executor::Default;
@@ -92,26 +61,24 @@ impl cosmic::Application for AppModel {
                 self.capturing = true;
                 self.status = None;
                 let token = self.restore_token.clone();
-                return cosmic::task::future(async move {
+                cosmic::task::future(async move {
                     cosmic::action::app(Message::MirrorReady(
                         crate::app::screencast::request_screencast(token).await,
                     ))
-                });
+                })
             }
             Message::Surface(cosmic::surface::Action::DestroyPopup(id)) => {
                 if self.popup == Some(id) {
                     log::debug!("Clearing popup state for id {:?}", id);
                     self.popup = None;
                 }
-                return cosmic::task::message(cosmic::Action::Cosmic(
+                cosmic::task::message(cosmic::Action::Cosmic(
                     cosmic::app::Action::Surface(cosmic::surface::Action::DestroyPopup(id)),
-                ));
+                ))
             }
-            Message::Surface(a) => {
-                return cosmic::task::message(cosmic::Action::Cosmic(
-                    cosmic::app::Action::Surface(a),
-                ));
-            }
+            Message::Surface(a) => cosmic::task::message(cosmic::Action::Cosmic(
+                cosmic::app::Action::Surface(a),
+            )),
             Message::MirrorReady(Ok((info, port, api_port, pid, token, api_shutdown_tx))) => {
                 self.capturing = false;
                 self.error = None;
@@ -195,7 +162,7 @@ impl cosmic::Application for AppModel {
             self.sharing_pid,
             self.sharing_port
         );
-        let have_popup = self.popup.clone();
+        let have_popup = self.popup;
 
         let btn = self
             .core
@@ -227,17 +194,28 @@ impl cosmic::Application for AppModel {
                             popup_settings
                         },
                         Some(Box::new(move |state: &AppModel| {
-                            log::debug!("Building popup content: capturing={}, sharing_pid={:?}, sharing_port={:?}",
-                                state.capturing, state.sharing_pid, state.sharing_port);
+                            log::debug!(
+                                "Building popup content: capturing={}, sharing_pid={:?}, sharing_port={:?}",
+                                state.capturing,
+                                state.sharing_pid,
+                                state.sharing_port
+                            );
                             let mut content = widget::list_column();
 
                             if state.capturing {
                                 log::debug!("Adding 'Mirroring...' text to popup");
-                                content = content.add(widget::text("Mirroring...").width(Length::Fill));
+                                content =
+                                    content.add(widget::text("Mirroring...").width(Length::Fill));
                             } else if let Some(port) = state.sharing_port {
                                 log::debug!("Adding 'Stop Mirroring' button to popup");
-                                content = content.add(widget::button::text("Stop Mirroring").on_press(Message::StopMirror));
-                                log::debug!("Adding sharing URL and full viewer URL to popup: port={}", port);
+                                content = content.add(
+                                    widget::button::text("Stop Mirroring")
+                                        .on_press(Message::StopMirror),
+                                );
+                                log::debug!(
+                                    "Adding sharing URL and full viewer URL to popup: port={}",
+                                    port
+                                );
                                 let api = state.api_port.unwrap_or(port);
 
                                 let lan_url = if let Some(ip) = local_ipaddress::get() {
@@ -248,19 +226,31 @@ impl cosmic::Application for AppModel {
 
                                 content = content.add(widget::text("Viewer URL:").width(Length::Fill));
                                 content = content.add(widget::text(lan_url.clone()).width(Length::Fill));
-                                content = content.add(widget::button::text("Copy URL").on_press(Message::CopyUrlRequested(lan_url.clone())));
-                                content = content.add(widget::button::text("Open in Browser").on_press(Message::OpenBrowser));
+                                content = content.add(
+                                    widget::button::text("Copy URL")
+                                        .on_press(Message::CopyUrlRequested(lan_url.clone())),
+                                );
+                                content = content.add(
+                                    widget::button::text("Open in Browser")
+                                        .on_press(Message::OpenBrowser),
+                                );
                             } else {
                                 log::debug!("Adding 'Start Mirroring' button to popup");
-                                content = content.add(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
+                                content = content.add(
+                                    widget::button::text("Start Mirroring")
+                                        .on_press(Message::StartMirror),
+                                );
                             }
                             if let Some(e) = &state.error {
-                                content = content.add(widget::text(format!("Error: {}", e)).width(Length::Fill));
+                                content = content
+                                    .add(widget::text(format!("Error: {}", e)).width(Length::Fill));
                             }
                             if let Some(s) = &state.status {
-                                content = content.add(widget::text(format!("Status: {}", s)).width(Length::Fill));
+                                content = content
+                                    .add(widget::text(format!("Status: {}", s)).width(Length::Fill));
                             }
-                            Element::from(state.core.applet.popup_container(content)).map(cosmic::Action::App)
+                            Element::from(state.core.applet.popup_container(content))
+                                .map(cosmic::Action::App)
                         })),
                     ))
                 }
@@ -272,7 +262,7 @@ impl cosmic::Application for AppModel {
                 btn,
                 "Screen mirroring",
                 self.popup.is_some(),
-                |a| Message::Surface(a),
+                Message::Surface,
                 None,
             )
             .into()
