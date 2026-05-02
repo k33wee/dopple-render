@@ -1,136 +1,84 @@
-# Apple Pencil + iPad Air 4 + Safari Browsing: Implementation Feature Checklist
+# Apple Pencil + iPad Air 4 + Safari: Feature Checklist
 
-**Device context**: iPad Air 4 (2020), Apple Pencil 2, Mobile Safari (latest iPadOS 17–2024).
+**Target environment:** iPad Air 4, Apple Pencil 2, Safari on iPadOS, web-only (no native app).
 
-> **Note:** The iPad Air 4 with Apple Pencil 2 supports all major Pencil input except "Hover" (which is exclusive to M2 iPad Pro and later).
+> Scope: this checklist only includes features that are realistic for a Safari web viewer controlling a remote desktop stream.
 
 ---
 
-## 📋 Core Interaction Features
+## 1) Core Pointer Interaction
 
-### 1. Cursor and Pointer Control
-
-- [x] **Move Virtual Cursor** with Pencil (simulate mouse pointer)
-  - Use Pointer Events API (`pointerType: "pen"`)
-  - Support visual cursor indicator
+- [x] **Move Virtual Cursor** with Pencil (`pointerType: "pen"`)
 - [x] **Single Tap / Click**
-  - Tap to activate buttons/links (fires `pointerdown`/`pointerup`/`click`)
 - [x] **Double Tap / Double Click**
-  - Detect fast two consecutive taps for special actions (e.g., word select)
-- [x] **Long Press / Context Menu**
-  - Simulate right-click/context menu (show after 500ms hold)
-- [x] **Drag and Drop Initiation**
-  - Support Pencil-driven drag (e.g., for files, text, images)
+- [x] **Long Press / Context Click**
+- [x] **Drag Initiation and Drop**
 - [x] **Scroll / Pan**
-  - Scroll entire page or container using Pencil drag
-- [x] **Zoom/Pinch**
-  - (Pencil + finger or two-finger pinch, not Pencil-only)
+- [x] **Pinch / Zoom** (multi-touch; not Pencil-only)
 
-### 3. Form and Input Controls
+## 2) Form and Input Controls
 
 - [x] **Check/Uncheck Checkboxes**
 - [x] **Radio Button Selection**
 - [x] **Select Dropdowns**
-- [x] **Manipulate Sliders/Range Inputs**
-- [x] **Date/Time Pickers**
-- [x] **Interact With File Inputs** (open picker with tap)
+- [x] **Slider/Range Manipulation**
+- [x] **Date/Time Picker Activation**
+- [x] **File Input Activation** (tap opens picker flow)
 
-### 4. Webpage Navigation & Controls
+## 3) Device-Specific Signal Handling
 
-- [ ] **Back/Forward Navigation**
-  - Via on-screen buttons or custom Pencil gestures
-- [ ] **Reload/Refresh Page**
-  - Button or swipe-down gesture
-- [ ] **Tab Management (Custom Tabs UI)**
-  - Open/close/switch tabs with dedicated area or gesture
-- [ ] **Find in Page**
-  - Show overlay on Pencil gesture or menu selection
-- [ ] **Open/Download Files**
-  - Support saving with Pencil events
+- [x] **Pressure Sensitivity** (`PointerEvent.pressure`)
+- [ ] **Tilt Data Usage** (`tiltX`, `tiltY`) for advanced behavior
+- [x] **Touch vs Pencil Distinction** (`pointerType: "touch"` vs `"pen"`)
+- [x] **Visual Pencil Feedback** (cursor/ring behavior)
 
-### 5. Drawing/Inking & Annotation
+## 4) Gesture and UX Tuning
 
-- [ ] **Ink on Canvas/SVG**
-  - Use Pencil with Canvas/SVG for signatures, annotation, sketching
-- [ ] **Direct Markup on Webpage/Image/PDF** _(optional, advanced)_
-  - Add annotation/markup overlay, export/share
+- [x] **Configurable Tap/Drag/Long-Press Thresholds**
+- [x] **Configurable Pan/Pinch Sensitivity**
+- [x] **Profile Presets** (Precision/Balanced/Fast)
+- [x] **Browser-Interference Mitigation** (selection/contextmenu/drag suppression where possible)
 
-### 6. Device Features & Compatibility
+## 5) Reliability and Session Behavior
 
-- [x] **Apple Pencil Pressure Sensitivity**
-  - Read `.pressure` property from PointerEvent to control brush thickness, etc.
-- [ ] **Angle/Tilt Data**
-  - Use `.tiltX`, `.tiltY` for advanced drawing
-- [ ] **Scribble Support (Handwriting)**
-  - Native in inputs or custom (Canvas recognition, optional)
-- [ ] **Screen Keyboard Integration**
-  - Support showing/hiding keyboard when needed
-
-### 7. Advanced User Experience Options
-
-- [ ] **Customizable Gestures** _(UI/UX only, not OS-integrated)_
-  - Map Pencil gestures to page actions (menu-driven)
-- [ ] **Multi-finger with Pencil Combo**
-  - E.g., finger pan & Pencil select/draw (test in Safari — some limitations)
-- [ ] **Touch vs. Pencil Distinction**
-  - Use PointerEvents for explicit input separation
-- [ ] **Visual Feedback for Pencil Use**
-  - Show a ring/highlight when Pencil is in use
-
-### 8. Miscellaneous and Productivity Enhancements
-
-- [ ] **Page Screenshot + Annotation**
-- [ ] **Multi-window/Web Split View** (depends on PWA/native capabilities)
-- [ ] **Download Manager** UI with Pencil support
-- [ ] **Bookmark/Favorite Management**
+- [ ] **10-Minute Continuous Stability Test**
+- [ ] **Reconnect Stability** (close/reopen Safari tab)
+- [ ] **Profile Comparison Pass** (Precision vs Balanced vs Fast on same tasks)
 
 ---
 
-## 🧑‍💻 Implementation Notes
+## Removed from scope (not realistic for this environment)
 
-- **Dual Support – Pencil & Finger:**
-  - Features implemented using the Pointer Events API will work for both Apple Pencil (`pointerType: "pen"`) and finger/touch (`pointerType: "touch"`).
-  - Unless you explicitly filter for only one input type, your UI will support both Pencil and finger by default!
-  - Do not use CSS (`touch-action: none;`) or JS to block touch unless you want a Pencil-only area.
-  - **Recommended:** Test with both finger and Pencil. Design UI and controls so they remain usable by either.
-- **Pointer Events:** All interactive features should use Pointer Events API (`pointerType: "pen"`) for precise Pencil handling.
-- **Scribble & Input:** iPadOS adds native handwriting-to-text everywhere, but ensure input fields are not explicitly blocking it (e.g., with `readonly`).
-- **Context Menu:** Fallback to custom time-based trigger for Pencil; Safari’s default context menu appears on finger tap-and-hold (not Pencil).
-- **No Hover API:** Hover is **not supported** on Air 4 (M1 iPad Pro or newer only). Design without hover-only behaviors.
-- **Hardware double-tap:** Not accessible to Safari (Web APIs don’t expose Pencil 2’s hardware double-tap).
-- **Accessibility:** Test all UI for screen reader, contrast, and keyboard navigation compatibility.
+The following were removed because they are not feasible or not reliable in Safari web-only mode on iPad Air 4:
 
-### Example Event Handling
-
-```js
-// Listen for both pencil and finger events
-myElement.addEventListener("pointerdown", (evt) => {
-  if (evt.pointerType === "pen") {
-    // Pencil-specific (e.g., pressure/annotation)
-  } else if (evt.pointerType === "touch") {
-    // Finger-specific
-  }
-  // For all: shared code here (tap, drag, etc.)
-});
-```
-
-- Most standard browser and form actions "just work" with either input.
+1. **Apple Pencil Hover** (hardware unsupported on iPad Air 4).
+2. **Apple Pencil hardware double-tap button integration** (not exposed to Safari Web APIs).
+3. **OS-level/tab-level browser management features** (true Safari tab open/close/switch/back-forward/reload control from a webpage).
+4. **Guaranteed suppression of iPadOS system edge gestures** (outside web app control).
+5. **Native-app-level direct system markup workflows** (requires native app capabilities, out of web-only scope).
 
 ---
 
-## 📝 References
+## Implementation Notes
 
-- [Pointer Events for Stylus (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events)
-- [Using Apple Pencil with web pages (WebKit)](https://webkit.org/blog-files/pointer-events/Pointer-Events.html)
-- [Apple Scribble and Safari](https://webkit.org/blog/11577/handwriting-and-scribble-in-safari-14/)
-- [Example: Drawing on Canvas with Stylus](https://codesandbox.io/s/stylus-drawing-example-apple-pencil-k48q1d?file=/src/index.js)
+- Use Pointer Events for all interactions.
+- Keep both Pencil and finger paths supported unless intentionally restricted.
+- Use custom long-press detection for context-click behavior.
+- Do not rely on hover-only UX.
+- Validate behavior on real device with Excalidraw and at least one form-heavy page.
 
 ---
 
-**Legend:**
+## References
+
+- [MDN Pointer Events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events)
+- [WebKit Pointer Events](https://webkit.org/blog-files/pointer-events/Pointer-Events.html)
+- [WebKit Scribble in Safari](https://webkit.org/blog/11577/handwriting-and-scribble-in-safari-14/)
+
+---
+
+**Legend**
 
 - [ ] Not yet implemented
 - [x] Implemented
-- [~] Partially complete / experimental
-
-Update this checklist as you build each feature.
+- [~] Partial / experimental
