@@ -104,6 +104,25 @@
         const autoPort = urlParams.get('port');
         const autoApi = urlParams.get('api') || autoPort;
         let currentApiPort = autoApi;
+
+        function readNumberParam(name, defaultValue, min, max) {
+            const raw = urlParams.get(name);
+            if (raw == null || raw === '') return defaultValue;
+            const value = Number(raw);
+            if (!Number.isFinite(value)) return defaultValue;
+            return Math.min(max, Math.max(min, value));
+        }
+
+        const interactionTuning = {
+            tapMaxMovePx: readNumberParam('tap_move', 12, 4, 64),
+            tapMaxDurationMs: readNumberParam('tap_ms', 250, 80, 700),
+            doubleTapMaxDelayMs: readNumberParam('double_tap_ms', 300, 120, 900),
+            doubleTapMaxDistPx: readNumberParam('double_tap_move', 24, 6, 80),
+            longPressMs: readNumberParam('long_press_ms', 450, 180, 1800),
+            dragStartMovePx: readNumberParam('drag_px', 14, 4, 90),
+            panScale: readNumberParam('pan_scale', 1.7, 0.2, 5.0),
+            pinchScale: readNumberParam('pinch_scale', 1.45, 0.2, 6.0)
+        };
         if (autoPort) {
             const host = window.location.hostname || '127.0.0.1';
             connectStream(`http://${host}:${autoPort}`);
@@ -302,14 +321,14 @@
             // Pointer Events: explicit pen/touch distinction with graceful mouse support.
             const activePointers = new Map();
             const pointerStarts = new Map();
-            const TAP_MAX_MOVE_PX = 14;
-            const TAP_MAX_DURATION_MS = 280;
-            const DOUBLE_TAP_MAX_DELAY_MS = 340;
-            const DOUBLE_TAP_MAX_DIST_PX = 28;
-            const LONG_PRESS_MS = 500;
-            const DRAG_START_MOVE_PX = 18;
-            const PAN_SCALE = 1.45;
-            const PINCH_SCALE = 1.2;
+            const TAP_MAX_MOVE_PX = interactionTuning.tapMaxMovePx;
+            const TAP_MAX_DURATION_MS = interactionTuning.tapMaxDurationMs;
+            const DOUBLE_TAP_MAX_DELAY_MS = interactionTuning.doubleTapMaxDelayMs;
+            const DOUBLE_TAP_MAX_DIST_PX = interactionTuning.doubleTapMaxDistPx;
+            const LONG_PRESS_MS = interactionTuning.longPressMs;
+            const DRAG_START_MOVE_PX = interactionTuning.dragStartMovePx;
+            const PAN_SCALE = interactionTuning.panScale;
+            const PINCH_SCALE = interactionTuning.pinchScale;
             let lastTap = null;
             let gesture = {
                 mode: 'none',
@@ -545,7 +564,7 @@
                             && distance(nowTap, lastTap) <= DOUBLE_TAP_MAX_DIST_PX;
 
                         if (isDoubleTap) {
-                            sendClickFromPointerEvent(e, 0);
+                            sendDoubleClickFromPointerEvent(e);
                             lastTap = null;
                         } else {
                             sendClickFromPointerEvent(e, 0);
@@ -616,6 +635,7 @@
             streamImg.oncontextmenu = e => { e.preventDefault(); return false; };
             streamImg.onload = function() {
                 showInfo('Connected to stream: ' + url, false);
+                console.info('Interaction tuning:', interactionTuning);
             };
             streamImg.onerror = function() {
                 showInfo('Failed to connect to stream. Make sure the applet is running and sharing.', true);

@@ -1,96 +1,169 @@
 ---
-Dopple Render
-A modern Linux screen mirroring applet for instant mirroring and remote control, designed for the COSMIC desktop.  
-No setup, no fuss:  
-- Just run and click "Start Mirroring" in the panel.
-- Copy the viewer URL and view/control from any device on your LAN!
----
+# Dopple Render
 
-Features
+A modern Linux screen-mirroring and remote-control applet for COSMIC.
 
-- Zero-config LAN screen sharing: Securely mirror your desktop to any browser in your network.
-- Instant remote mouse/touch input: Control your desktop from phones, tablets, or other computers.
-- No external servers or manual steps: All logic is in a single Rust app; even the viewer web UI is baked in.
+- Start sharing from the applet popup.
+- Open the generated viewer URL from any device on your LAN.
+- Control the shared screen with mouse, touch, or Apple Pencil (Pointer Events).
 
 ---
 
-Quick Start
+## Features
 
-1. Install Dependencies
-   On a Debian/Ubuntu-based Linux system, run:
-   sudo apt install \
-    libpipewire-0.3-dev \
-    libspa-0.2-dev \
-    libgstreamer1.0-dev \
-    libgstreamer-plugins-base1.0-dev \
-    gstreamer1.0-plugins-base \
-    gstreamer1.0-plugins-good \
-    gstreamer1.0-tools \
-    gstreamer1.0-libav \
-    libinput-dev \
-    libuinput-dev \
-    libgtk-3-dev \
-    libxcb1-dev \
-    libxkbcommon-dev \
-    pkg-config \
-    build-essential \
-    libssl-dev \
-    libdbus-1-dev \
-    libudev-dev \
-    libclang-dev
-   Your distribution may differ – package names may vary.
-   Additionally, you need:
+### Streaming
+- Zero-config LAN screen sharing (PipeWire + GStreamer).
+- Browser viewer served directly by the Rust app (no external web server).
+- Auto-connect viewer URL (`?port=...&api=...`) with no manual setup.
 
-- Rust toolchain (Rust stable): Install Rust via rustup (https://rustup.rs)
+### Remote Input
+- Remote virtual cursor movement.
+- Explicit input-source distinction (`pointerType`: pen / touch / mouse).
+- Single tap click.
+- Double tap / double click.
+- Long press context click (right click).
+- Drag initiation and release (left button hold/release).
+- Scroll / pan gestures.
+- Two-touch pinch/pan gesture mapping.
+- Apple Pencil pressure propagation (`PointerEvent.pressure`) to backend.
+- Visual cursor feedback with pressure-based size changes.
 
-2. Build & Run
+### Interaction Safety
+- Native browser interactions are suppressed on the viewer surface to reduce conflicts:
+  - text selection
+  - image dragging
+  - context menu popups
+  - touch gesture defaults where possible
+- Note: Some OS-level gestures (for example iPad system-edge gestures) cannot be fully disabled by web apps.
 
-# Clone and build the project
+---
 
+## Quick Start
+
+### 1) Install dependencies (Debian/Ubuntu example)
+
+```bash
+sudo apt install \
+  libpipewire-0.3-dev \
+  libspa-0.2-dev \
+  libgstreamer1.0-dev \
+  libgstreamer-plugins-base1.0-dev \
+  gstreamer1.0-plugins-base \
+  gstreamer1.0-plugins-good \
+  gstreamer1.0-tools \
+  gstreamer1.0-libav \
+  libinput-dev \
+  libuinput-dev \
+  libgtk-3-dev \
+  libxcb1-dev \
+  libxkbcommon-dev \
+  pkg-config \
+  build-essential \
+  libssl-dev \
+  libdbus-1-dev \
+  libudev-dev \
+  libclang-dev
+```
+
+Also install Rust stable via rustup: https://rustup.rs
+
+### 2) Build and run
+
+```bash
 git clone https://github.com/yourusername/dopple-render.git
 cd dopple-render
 cargo build --release
-cargo run 3. Usage
+cargo run
+```
 
-- Click the dopple-render panel icon and select "Start Mirroring".
-- Copy the full Viewer URL shown in the applet popup (e.g., http://192.168.1.50:40011/?port=35259&api=40011).
-- Open that link in any modern browser on any device in your LAN.
-  Features:
-- The viewer webpage auto-connects (no manual port entry needed).
-- Mouse and touch inputs from the viewer are sent to your desktop instantly.
+### 3) Use
 
----
-
-Linux Dependencies (Full List)
-Your system must provide:
-
-- PipeWire 0.3 (and dev headers): libpipewire-0.3-dev
-- GStreamer 1.0 (runtime & dev headers, JPEG plugins):
-  - libgstreamer1.0-dev
-  - libgstreamer-plugins-base1.0-dev
-  - gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-tools, gstreamer1.0-libav
-- uinput (Linux input emulation): libuinput-dev
-- GTK3 headers (for applet UI): libgtk-3-dev
-- Other common build deps: pkg-config, build-essential, libssl-dev, libdbus-1-dev, libudev-dev, libxcb1-dev, libxkbcommon-dev, libspa-0.2-dev, libinput-dev, libclang-dev
-  Check your distribution’s documentation for equivalents if using Fedora, Arch, etc.
+1. Click the Dopple Render panel icon.
+2. Select **Start Mirroring**.
+3. Copy the viewer URL shown in the popup.
+4. Open it in a browser on another device in the same LAN.
 
 ---
 
-Troubleshooting
+## Viewer Controls (Current Behavior)
 
-- Make sure gst-launch-1.0 runs from your terminal (installed with GStreamer packages).
-- If you see errors about PipeWire or missing D-Bus permissions:
-  - Make sure you’re running under a Wayland session and have access to pipewire and portals (xdg-desktop-portal).
-- If the viewer webpage shows "Failed to connect to stream", ensure your firewall allows the shown ports.
-
----
-
-Development Notes
-
-- The backend server and all web UI are served by the Rust applet (no Python, no Node required).
-- See src/window.rs for main logic and viewer.html for the frontend.
-- Technologies used: Rust, Axum, GStreamer, PipeWire portal, UInput, Cosmic/Cosmic-Widget.
+- **Move cursor**: move pen/finger/mouse over the viewer.
+- **Single click**: short tap.
+- **Double click**: two quick taps close together.
+- **Right click**: press-and-hold.
+- **Drag**: move beyond drag threshold; button is held until release.
+- **Scroll/Pan**: one-finger touch drag emits scroll deltas.
+- **Pinch**: two-finger pinch/pan emits zoom/pan-like wheel deltas.
+- **Pressure feedback**: cursor size changes with stylus pressure.
 
 ---
 
-License
+## Gesture Tuning (URL Query Params)
+
+You can tune interaction feel directly from the viewer URL.
+
+Example:
+
+```text
+http://HOST:API_PORT/?port=STREAM_PORT&api=API_PORT&tap_ms=240&tap_move=10&long_press_ms=420&drag_px=12&pan_scale=1.9&pinch_scale=1.6
+```
+
+Available parameters:
+
+- `tap_move` (px): max movement allowed for tap click.
+- `tap_ms` (ms): max duration allowed for tap click.
+- `double_tap_ms` (ms): max delay between taps for double-click.
+- `double_tap_move` (px): max distance between taps for double-click.
+- `long_press_ms` (ms): hold duration for right-click.
+- `drag_px` (px): movement threshold to start drag.
+- `pan_scale` (float): touch pan sensitivity.
+- `pinch_scale` (float): pinch sensitivity.
+
+Current default tuning (iPad-friendly):
+
+- `tap_move=12`
+- `tap_ms=250`
+- `double_tap_ms=300`
+- `double_tap_move=24`
+- `long_press_ms=450`
+- `drag_px=14`
+- `pan_scale=1.7`
+- `pinch_scale=1.45`
+
+---
+
+## Linux Dependencies (Summary)
+
+Required components include:
+
+- PipeWire 0.3 and headers
+- GStreamer 1.0 runtime + dev packages
+- uinput dev headers
+- GTK3 headers
+- Common Rust native build deps (`pkg-config`, `clang`, SSL, DBus, udev, etc.)
+
+If you use Fedora/Arch/other distributions, install equivalent package names.
+
+---
+
+## Troubleshooting
+
+- Ensure `gst-launch-1.0` is installed and available in `PATH`.
+- Ensure you run under a Wayland session with portal access.
+- If viewer cannot connect, allow the displayed ports through local firewall rules.
+- If scrolling does not work, ensure uinput permissions and kernel input support are available.
+
+---
+
+## Development Notes
+
+- Backend + viewer are both served by the Rust applet.
+- Main interaction frontend: `viewer.html`
+- Input API endpoint: `POST /input`
+- Core stack: Rust, Axum, PipeWire portal, GStreamer, uinput, COSMIC/libcosmic.
+
+---
+
+## License
+
+Project license information goes here.
