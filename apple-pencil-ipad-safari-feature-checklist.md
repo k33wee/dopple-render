@@ -15,15 +15,15 @@
   - Support visual cursor indicator
 - [x] **Single Tap / Click**
   - Tap to activate buttons/links (fires `pointerdown`/`pointerup`/`click`)
-- [ ] **Double Tap / Double Click**
+- [x] **Double Tap / Double Click**
   - Detect fast two consecutive taps for special actions (e.g., word select)
-- [ ] **Long Press / Context Menu**
+- [x] **Long Press / Context Menu**
   - Simulate right-click/context menu (show after 500ms hold)
-- [ ] **Drag and Drop Initiation**
+- [x] **Drag and Drop Initiation**
   - Support Pencil-driven drag (e.g., for files, text, images)
-- [ ] **Scroll / Pan**
+- [x] **Scroll / Pan**
   - Scroll entire page or container using Pencil drag
-- [ ] **Zoom/Pinch**
+- [x] **Zoom/Pinch**
   - (Pencil + finger or two-finger pinch, not Pencil-only)
 
 ### 2. Text Input and Selection
@@ -67,7 +67,7 @@
 
 ### 6. Device Features & Compatibility
 
-- [ ] **Apple Pencil Pressure Sensitivity**
+- [x] **Apple Pencil Pressure Sensitivity**
   - Read `.pressure` property from PointerEvent to control brush thickness, etc.
 - [ ] **Angle/Tilt Data**
   - Use `.tiltX`, `.tiltY` for advanced drawing

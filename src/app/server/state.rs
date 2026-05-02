@@ -17,6 +17,9 @@ pub struct InputEvent {
     pub x: f64,
     pub y: f64,
     pub pointer_type: Option<String>,
+    pub pressure: Option<f64>,
     pub button: Option<u32>,
     pub state: Option<u32>,
+    pub delta_x: Option<f64>,
+    pub delta_y: Option<f64>,
 }

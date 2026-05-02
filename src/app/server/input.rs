@@ -53,13 +53,16 @@ pub async fn input_handler(
     };
 
     log::info!(
-        "Received input: type={}, ptr={:?}, x={}, y={}, btn={:?}, st={:?} | mapped to abs_x={}, abs_y={}",
+        "Received input: type={}, ptr={:?}, pressure={:?}, x={}, y={}, btn={:?}, st={:?}, dx={:?}, dy={:?} | mapped to abs_x={}, abs_y={}",
         event.event_type,
         event.pointer_type,
+        event.pressure,
         event.x,
         event.y,
         event.button,
         event.state,
+        event.delta_x,
+        event.delta_y,
         abs_x,
         abs_y
     );
@@ -86,6 +89,26 @@ pub async fn input_handler(
                 let _ = device.send(mouse_btn, st as i32);
                 let _ = device.send(uinput::event::controller::Digi::Touch, st as i32);
                 let _ = device.synchronize();
+            }
+        }
+        "scroll" => {
+            if let (Some(dx), Some(dy)) = (event.delta_x, event.delta_y) {
+                // Conventional wheel mapping:
+                //  - vertical up => positive wheel, down => negative
+                //  - horizontal left => positive hwheel, right => negative
+                let wheel_y = (-dy * 0.12).round() as i32;
+                let wheel_x = (-dx * 0.12).round() as i32;
+
+                if wheel_y != 0 {
+                    let _ = device.send(uinput::event::relative::Wheel::Vertical, wheel_y);
+                }
+                if wheel_x != 0 {
+                    let _ = device.send(uinput::event::relative::Wheel::Horizontal, wheel_x);
+                }
+
+                if wheel_x != 0 || wheel_y != 0 {
+                    let _ = device.synchronize();
+                }
             }
         }
         _ => {}

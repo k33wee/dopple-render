@@ -33,6 +33,35 @@
         #stream-container.visible {
             display: block;
         }
+        #virtual-cursor {
+            position: fixed;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.95);
+            background: rgba(64, 170, 255, 0.25);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 4;
+            opacity: 0;
+            transition: opacity 120ms ease-out, width 120ms ease-out, height 120ms ease-out, border-color 120ms ease-out, background-color 120ms ease-out;
+            box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
+        }
+        #virtual-cursor.visible {
+            opacity: 1;
+        }
+        #virtual-cursor.pen {
+            border-color: rgba(118, 206, 255, 0.98);
+            background: rgba(88, 180, 255, 0.26);
+        }
+        #virtual-cursor.touch {
+            border-color: rgba(255, 212, 89, 0.98);
+            background: rgba(255, 212, 89, 0.2);
+        }
+        #virtual-cursor.mouse {
+            border-color: rgba(190, 190, 190, 0.98);
+            background: rgba(190, 190, 190, 0.18);
+        }
         #stream {
             width: 100vw;
             height: 100vh;
@@ -66,6 +95,7 @@
 <body>
     <div id="stream-container">
         <img id="stream" alt="MJPEG Stream" draggable="false">
+        <div id="virtual-cursor" aria-hidden="true"></div>
         <div id="info" class="info"></div>
     </div>
     <script>
@@ -87,6 +117,7 @@
             }
             const streamImg = document.getElementById('stream');
             const container = document.getElementById('stream-container');
+            const cursor = document.getElementById('virtual-cursor');
             // Add timestamp to prevent caching
             streamImg.src = url + '?t=' + Date.now();
             container.classList.add('visible');
@@ -97,17 +128,15 @@
                 return 'unknown';
             }
 
-            function sendEvent(type, e, state, button) {
+            function mapClientToRelative(clientX, clientY) {
                 const rect = streamImg.getBoundingClientRect();
-                const clientX = e.clientX;
-                const clientY = e.clientY;
 
                 // Get natural and rendered image dimensions
                 const natW = streamImg.naturalWidth;
                 const natH = streamImg.naturalHeight;
                 const boxW = rect.width;
                 const boxH = rect.height;
-                if (!natW || !natH || !boxW || !boxH) return;
+                if (!natW || !natH || !boxW || !boxH) return null;
                 // Compute fitting of aspect ratio
                 const arImg = natW / natH;
                 const arBox = boxW / boxH;
@@ -127,23 +156,147 @@
                 }
                 const relX = clientX - rect.left - offsetX;
                 const relY = clientY - rect.top - offsetY;
-                if (relX < 0 || relY < 0 || relX > drawW || relY > drawH) return; // Outside active video area
-                const x = relX / drawW;
-                const y = relY / drawH;
+                if (relX < 0 || relY < 0 || relX > drawW || relY > drawH) return null;
+                return {
+                    x: relX / drawW,
+                    y: relY / drawH,
+                    rect,
+                    drawW,
+                    drawH,
+                    offsetX,
+                    offsetY,
+                    relX,
+                    relY
+                };
+            }
+
+            function postInput(payload) {
                 const host = window.location.hostname || '127.0.0.1';
                 fetch(`http://${host}:${currentApiPort}/input`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        event_type: type,
-                        x: x,
-                        y: y,
-                        pointer_type: getPointerKind(e),
-                        button: button,
-                        state: state
-                    })
+                    body: JSON.stringify(payload)
                 }).catch(err => console.error(err));
+            }
+
+            function sendMotion(e) {
+                const mapped = mapClientToRelative(e.clientX, e.clientY);
+                if (!mapped) return null;
+                postInput({
+                    event_type: 'motion',
+                    x: mapped.x,
+                    y: mapped.y,
+                    pointer_type: getPointerKind(e),
+                    pressure: typeof e.pressure === 'number' ? e.pressure : null,
+                    button: null,
+                    state: null,
+                    delta_x: null,
+                    delta_y: null
+                });
+                return mapped;
+            }
+
+            function sendButtonAt(e, button, state) {
+                const mapped = mapClientToRelative(e.clientX, e.clientY);
+                if (!mapped) return false;
+                postInput({
+                    event_type: 'button',
+                    x: mapped.x,
+                    y: mapped.y,
+                    pointer_type: getPointerKind(e),
+                    pressure: typeof e.pressure === 'number' ? e.pressure : null,
+                    button,
+                    state,
+                    delta_x: null,
+                    delta_y: null
+                });
+                return true;
+            }
+
+            function sendScrollAt(e, dx, dy, kind) {
+                const mapped = mapClientToRelative(e.clientX, e.clientY);
+                if (!mapped) return false;
+                postInput({
+                    event_type: 'scroll',
+                    x: mapped.x,
+                    y: mapped.y,
+                    pointer_type: kind || getPointerKind(e),
+                    pressure: typeof e.pressure === 'number' ? e.pressure : null,
+                    button: null,
+                    state: null,
+                    delta_x: dx,
+                    delta_y: dy
+                });
+                return true;
+            }
+
+            function updateCursor(e, mapped) {
+                const info = mapped || mapClientToRelative(e.clientX, e.clientY);
+                if (!info) {
+                    cursor.classList.remove('visible', 'pen', 'touch', 'mouse');
+                    return;
+                }
+
+                const kind = getPointerKind(e);
+                cursor.classList.remove('pen', 'touch', 'mouse');
+                if (kind === 'pen' || kind === 'touch' || kind === 'mouse') {
+                    cursor.classList.add(kind);
+                }
+
+                const pressure = typeof e.pressure === 'number' ? e.pressure : 0;
+                const size = Math.round(14 + Math.max(0, Math.min(1, pressure)) * 18);
+                cursor.style.width = `${size}px`;
+                cursor.style.height = `${size}px`;
+                cursor.style.left = `${e.clientX}px`;
+                cursor.style.top = `${e.clientY}px`;
+                cursor.classList.add('visible');
+            }
+
+            function clearCursor() {
+                cursor.classList.remove('visible', 'pen', 'touch', 'mouse');
+            }
+
+            function sendClickFromPointerEvent(e, button) {
+                const downOk = sendButtonAt(e, button, 1);
+                if (!downOk) return false;
+                return sendButtonAt(e, button, 0);
+            }
+
+            function sendDoubleClickFromPointerEvent(e) {
+                sendClickFromPointerEvent(e, 0);
+                setTimeout(() => {
+                    sendClickFromPointerEvent(e, 0);
+                }, 24);
+                return true;
+            }
+
+            function distance(a, b) {
+                return Math.hypot((a.x || 0) - (b.x || 0), (a.y || 0) - (b.y || 0));
+            }
+
+            function midpoint(a, b) {
+                return {
+                    x: (a.clientX + b.clientX) / 2,
+                    y: (a.clientY + b.clientY) / 2
+                };
+            }
+
+            function pinchDistance(a, b) {
+                return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+            }
+
+            function makePseudoPointer(base, clientX, clientY, pointerType) {
+                return {
+                    clientX,
+                    clientY,
+                    pointerType,
+                    pressure: base && typeof base.pressure === 'number' ? base.pressure : 0
+                };
+            }
+
+            function preventEvt(e) {
                 e.preventDefault();
+                e.stopPropagation();
             }
 
             // Pointer Events: explicit pen/touch distinction with graceful mouse support.
@@ -151,11 +304,22 @@
             const pointerStarts = new Map();
             const TAP_MAX_MOVE_PX = 14;
             const TAP_MAX_DURATION_MS = 280;
+            const DOUBLE_TAP_MAX_DELAY_MS = 340;
+            const DOUBLE_TAP_MAX_DIST_PX = 28;
+            const LONG_PRESS_MS = 500;
+            const DRAG_START_MOVE_PX = 18;
+            const PAN_SCALE = 1.45;
+            const PINCH_SCALE = 1.2;
+            let lastTap = null;
+            let gesture = {
+                mode: 'none',
+                pinchDistance: 0,
+                midpoint: null
+            };
 
             // Lock interaction surface to custom logic and suppress browser-native handlers.
             const suppressNativeInteraction = e => {
-                e.preventDefault();
-                e.stopPropagation();
+                preventEvt(e);
             };
 
             [
@@ -183,13 +347,67 @@
                 return e.pointerType === 'pen' || e.pointerType === 'touch' || e.pointerType === 'mouse';
             }
 
+            function beginLongPressTimer(e) {
+                const start = pointerStarts.get(e.pointerId);
+                if (!start) return;
+                start.longPressTimer = setTimeout(() => {
+                    const cur = pointerStarts.get(e.pointerId);
+                    if (!cur || cur.dragging || cur.ended) return;
+                    const heldMs = Date.now() - cur.t;
+                    const moved = Math.hypot((cur.lastX || cur.x) - cur.x, (cur.lastY || cur.y) - cur.y);
+                    if (heldMs >= LONG_PRESS_MS && moved <= TAP_MAX_MOVE_PX) {
+                        cur.contextFired = true;
+                        sendClickFromPointerEvent(e, 2);
+                    }
+                }, LONG_PRESS_MS);
+            }
+
+            function clearLongPressTimer(pointerId) {
+                const start = pointerStarts.get(pointerId);
+                if (start && start.longPressTimer) {
+                    clearTimeout(start.longPressTimer);
+                    start.longPressTimer = null;
+                }
+            }
+
+            function maybeStartGestureMode() {
+                const touches = [...activePointers.values()].filter(p => p.pointerType === 'touch');
+                if (touches.length >= 2) {
+                    const a = touches[0];
+                    const b = touches[1];
+                    gesture.mode = 'pinch-pan';
+                    gesture.pinchDistance = pinchDistance(a, b);
+                    gesture.midpoint = midpoint(a, b);
+                } else if (touches.length === 1 && gesture.mode === 'none') {
+                    gesture.mode = 'touch-pan';
+                } else if (touches.length === 0) {
+                    gesture.mode = 'none';
+                    gesture.pinchDistance = 0;
+                    gesture.midpoint = null;
+                }
+            }
+
             streamImg.addEventListener('pointerdown', e => {
                 if (!shouldHandlePointer(e)) return;
-                activePointers.set(e.pointerId, e.pointerType || 'unknown');
+                activePointers.set(e.pointerId, {
+                    pointerId: e.pointerId,
+                    pointerType: e.pointerType || 'unknown',
+                    clientX: e.clientX,
+                    clientY: e.clientY,
+                    pressure: typeof e.pressure === 'number' ? e.pressure : 0
+                });
                 pointerStarts.set(e.pointerId, {
                     x: e.clientX,
                     y: e.clientY,
-                    t: Date.now()
+                    lastX: e.clientX,
+                    lastY: e.clientY,
+                    t: Date.now(),
+                    dragging: false,
+                    dragDownSent: false,
+                    contextFired: false,
+                    ended: false,
+                    longPressTimer: null,
+                    pointerType: e.pointerType || 'unknown'
                 });
                 if (e.target && e.target.setPointerCapture) {
                     try {
@@ -198,18 +416,111 @@
                         // Ignore capture failures; event flow still works.
                     }
                 }
-                sendEvent('motion', e, null, null);
+
+                const mapped = sendMotion(e);
+                updateCursor(e, mapped);
+                beginLongPressTimer(e);
+                maybeStartGestureMode();
+                preventEvt(e);
             });
 
             streamImg.addEventListener('pointermove', e => {
                 if (!shouldHandlePointer(e)) return;
                 if (!activePointers.has(e.pointerId) && e.pointerType !== 'mouse') return;
-                sendEvent('motion', e, null, null);
+
+                const active = activePointers.get(e.pointerId) || {
+                    pointerId: e.pointerId,
+                    pointerType: e.pointerType || 'unknown',
+                    clientX: e.clientX,
+                    clientY: e.clientY,
+                    pressure: typeof e.pressure === 'number' ? e.pressure : 0
+                };
+                const prevActiveX = active.clientX;
+                const prevActiveY = active.clientY;
+                active.clientX = e.clientX;
+                active.clientY = e.clientY;
+                active.pressure = typeof e.pressure === 'number' ? e.pressure : 0;
+                active.pointerType = e.pointerType || active.pointerType;
+                activePointers.set(e.pointerId, active);
+
+                const start = pointerStarts.get(e.pointerId);
+                const prevStartX = start ? start.lastX : e.clientX;
+                const prevStartY = start ? start.lastY : e.clientY;
+                if (start) {
+                    start.lastX = e.clientX;
+                    start.lastY = e.clientY;
+                }
+
+                maybeStartGestureMode();
+
+                if (gesture.mode === 'pinch-pan') {
+                    const touches = [...activePointers.values()].filter(p => p.pointerType === 'touch');
+                    if (touches.length >= 2) {
+                        const a = touches[0];
+                        const b = touches[1];
+                        const mid = midpoint(a, b);
+                        const prevMid = gesture.midpoint || mid;
+                        const panDx = mid.x - prevMid.x;
+                        const panDy = mid.y - prevMid.y;
+
+                        if (Math.abs(panDx) > 0.5 || Math.abs(panDy) > 0.5) {
+                            const pseudo = makePseudoPointer(e, mid.x, mid.y, 'touch');
+                            sendScrollAt(pseudo, -panDx * PAN_SCALE, -panDy * PAN_SCALE, 'touch');
+                        }
+
+                        const d = pinchDistance(a, b);
+                        if (gesture.pinchDistance > 0) {
+                            const dd = d - gesture.pinchDistance;
+                            if (Math.abs(dd) > 1.4) {
+                                const pseudo = makePseudoPointer(e, mid.x, mid.y, 'touch');
+                                // Pinch out -> zoom in (Ctrl + Wheel Up), pinch in -> zoom out.
+                                const zoomDy = dd > 0 ? -Math.abs(dd) * PINCH_SCALE : Math.abs(dd) * PINCH_SCALE;
+                                sendScrollAt(pseudo, 0, zoomDy, 'touch');
+                            }
+                        }
+
+                        gesture.pinchDistance = d;
+                        gesture.midpoint = mid;
+                        updateCursor(makePseudoPointer(e, mid.x, mid.y, 'touch'));
+                    }
+                    preventEvt(e);
+                    return;
+                }
+
+                if (gesture.mode === 'touch-pan' && e.pointerType === 'touch') {
+                    const dx = e.clientX - (start ? prevStartX : prevActiveX);
+                    const dy = e.clientY - (start ? prevStartY : prevActiveY);
+                    sendScrollAt(e, -dx * PAN_SCALE, -dy * PAN_SCALE, 'touch');
+                    updateCursor(e);
+                    preventEvt(e);
+                    return;
+                }
+
+                const mapped = sendMotion(e);
+                updateCursor(e, mapped);
+
+                if (start) {
+                    const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+                    if (moved > TAP_MAX_MOVE_PX) {
+                        clearLongPressTimer(e.pointerId);
+                    }
+
+                    if (!start.dragging && moved >= DRAG_START_MOVE_PX) {
+                        start.dragging = true;
+                        start.dragDownSent = sendButtonAt(e, 0, 1);
+                    }
+                }
+
+                preventEvt(e);
             });
 
             streamImg.addEventListener('pointerup', e => {
                 if (!shouldHandlePointer(e)) return;
-                sendEvent('motion', e, null, null);
+
+                const mapped = sendMotion(e);
+                updateCursor(e, mapped);
+
+                clearLongPressTimer(e.pointerId);
 
                 const start = pointerStarts.get(e.pointerId);
                 if (start) {
@@ -218,34 +529,84 @@
                     const dy = e.clientY - start.y;
                     const moved = Math.hypot(dx, dy);
 
-                    // Tap == click: emit down+up only for short, low-movement gestures.
-                    if (dt <= TAP_MAX_DURATION_MS && moved <= TAP_MAX_MOVE_PX) {
-                        sendEvent('button', e, 1, 0);
-                        sendEvent('button', e, 0, 0);
+                    if (start.dragging && start.dragDownSent) {
+                        sendButtonAt(e, 0, 0);
+                    } else if (!start.contextFired && dt <= TAP_MAX_DURATION_MS && moved <= TAP_MAX_MOVE_PX) {
+                        const nowTap = {
+                            t: Date.now(),
+                            x: e.clientX,
+                            y: e.clientY,
+                            pointerType: start.pointerType || getPointerKind(e)
+                        };
+
+                        const isDoubleTap = lastTap
+                            && nowTap.pointerType === lastTap.pointerType
+                            && (nowTap.t - lastTap.t) <= DOUBLE_TAP_MAX_DELAY_MS
+                            && distance(nowTap, lastTap) <= DOUBLE_TAP_MAX_DIST_PX;
+
+                        if (isDoubleTap) {
+                            sendClickFromPointerEvent(e, 0);
+                            lastTap = null;
+                        } else {
+                            sendClickFromPointerEvent(e, 0);
+                            lastTap = nowTap;
+                        }
                     }
                 }
 
                 activePointers.delete(e.pointerId);
                 pointerStarts.delete(e.pointerId);
+                maybeStartGestureMode();
+                if (activePointers.size === 0) {
+                    clearCursor();
+                }
+                preventEvt(e);
             });
 
             streamImg.addEventListener('pointercancel', e => {
+                clearLongPressTimer(e.pointerId);
                 activePointers.delete(e.pointerId);
                 pointerStarts.delete(e.pointerId);
+                maybeStartGestureMode();
+                if (activePointers.size === 0) {
+                    clearCursor();
+                }
+                preventEvt(e);
+            });
+
+            streamImg.addEventListener('pointerleave', e => {
+                if (activePointers.size === 0) {
+                    clearCursor();
+                }
+            });
+
+            streamImg.addEventListener('pointerout', e => {
+                if (activePointers.size === 0) {
+                    clearCursor();
+                }
             });
 
             // Fallback for browsers without Pointer Events.
             if (!window.PointerEvent) {
-                streamImg.onmousemove = e => sendEvent('motion', e, null, null);
-                streamImg.onmousedown = e => sendEvent('motion', e, null, null);
+                streamImg.onmousemove = e => {
+                    sendMotion(e);
+                    updateCursor(e);
+                };
+                streamImg.onmousedown = e => {
+                    sendMotion(e);
+                    updateCursor(e);
+                };
                 streamImg.ontouchmove = e => {
                     if (e.touches && e.touches[0]) {
-                        sendEvent('motion', {
+                        const pseudo = {
                             clientX: e.touches[0].clientX,
                             clientY: e.touches[0].clientY,
                             pointerType: 'touch',
-                            preventDefault: () => e.preventDefault()
-                        }, null, null);
+                            pressure: 0
+                        };
+                        sendMotion(pseudo);
+                        updateCursor(pseudo);
+                        e.preventDefault();
                     }
                 };
                 streamImg.ontouchstart = streamImg.ontouchmove;

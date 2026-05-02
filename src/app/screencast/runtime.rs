@@ -46,6 +46,10 @@ pub fn create_uinput_device() -> uinput::Device {
             uinput::event::controller::Digi::Touch,
         ))
         .unwrap()
+        .event(uinput::event::relative::Wheel::Vertical)
+        .unwrap()
+        .event(uinput::event::relative::Wheel::Horizontal)
+        .unwrap()
         .event(uinput::event::absolute::Position::X)
         .unwrap()
         .max(32767)
