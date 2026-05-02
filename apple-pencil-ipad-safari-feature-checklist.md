@@ -26,24 +26,14 @@
 - [x] **Zoom/Pinch**
   - (Pencil + finger or two-finger pinch, not Pencil-only)
 
-### 2. Text Input and Selection
-
-- [ ] **Text Selection**
-  - Pencil drag to select text (native in editable fields, may need custom logic for overlays)
-- [ ] **Text Field Editing**
-  - Pencil tap to focus input
-  - Support Apple Scribble (handwriting-to-text, native on iPadOS > 14)
-- [ ] **Clipboard Actions**
-  - Enable copy/cut/paste with Pencil-targeted text and form fields
-
 ### 3. Form and Input Controls
 
-- [ ] **Check/Uncheck Checkboxes**
-- [ ] **Radio Button Selection**
-- [ ] **Select Dropdowns**
-- [ ] **Manipulate Sliders/Range Inputs**
-- [ ] **Date/Time Pickers**
-- [ ] **Interact With File Inputs** (open picker with tap)
+- [x] **Check/Uncheck Checkboxes**
+- [x] **Radio Button Selection**
+- [x] **Select Dropdowns**
+- [x] **Manipulate Sliders/Range Inputs**
+- [x] **Date/Time Pickers**
+- [x] **Interact With File Inputs** (open picker with tap)
 
 ### 4. Webpage Navigation & Controls
 
@@ -73,12 +63,8 @@
   - Use `.tiltX`, `.tiltY` for advanced drawing
 - [ ] **Scribble Support (Handwriting)**
   - Native in inputs or custom (Canvas recognition, optional)
-- [ ] **Hardware Double-Tap Action** _(Pencil 2 only, not accessible to web apps)_
-  - Only available to native apps, not Safari
 - [ ] **Screen Keyboard Integration**
   - Support showing/hiding keyboard when needed
-- [ ] **Accessibility**
-  - Ensure compatibility with VoiceOver, ARIA, dynamic contrast modes
 
 ### 7. Advanced User Experience Options
 
@@ -90,8 +76,6 @@
   - Use PointerEvents for explicit input separation
 - [ ] **Visual Feedback for Pencil Use**
   - Show a ring/highlight when Pencil is in use
-- [ ] **Page/Component Magnification**
-  - Hold Pencil + gesture to activate magnifier (accessibility enhancement)
 
 ### 8. Miscellaneous and Productivity Enhancements
 

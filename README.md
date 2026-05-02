@@ -126,8 +126,13 @@ Available parameters:
 - `double_tap_move` (px): max distance between taps for double-click.
 - `long_press_ms` (ms): hold duration for right-click.
 - `drag_px` (px): movement threshold to start drag.
+- `drag_px_touch` (px): touch-specific drag threshold (helps sliders/forms).
+- `drag_px_pen` (px): pen-specific drag threshold (helps precision controls).
 - `pan_scale` (float): touch pan sensitivity.
 - `pinch_scale` (float): pinch sensitivity.
+- `touch_pan_mode` (`two_finger` or `single_finger`):
+  - `two_finger` (default): single-touch is optimized for clicking/dragging form controls; two-finger handles pan/pinch.
+  - `single_finger`: restores one-finger pan behavior.
 
 Current default tuning (iPad-friendly):
 

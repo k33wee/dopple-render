@@ -120,8 +120,11 @@
             doubleTapMaxDistPx: readNumberParam('double_tap_move', 24, 6, 80),
             longPressMs: readNumberParam('long_press_ms', 450, 180, 1800),
             dragStartMovePx: readNumberParam('drag_px', 14, 4, 90),
+            dragStartMovePxTouch: readNumberParam('drag_px_touch', 6, 2, 90),
+            dragStartMovePxPen: readNumberParam('drag_px_pen', 4, 1, 90),
             panScale: readNumberParam('pan_scale', 1.7, 0.2, 5.0),
-            pinchScale: readNumberParam('pinch_scale', 1.45, 0.2, 6.0)
+            pinchScale: readNumberParam('pinch_scale', 1.45, 0.2, 6.0),
+            touchPanMode: (urlParams.get('touch_pan_mode') || 'two_finger').toLowerCase()
         };
         if (autoPort) {
             const host = window.location.hostname || '127.0.0.1';
@@ -327,6 +330,8 @@
             const DOUBLE_TAP_MAX_DIST_PX = interactionTuning.doubleTapMaxDistPx;
             const LONG_PRESS_MS = interactionTuning.longPressMs;
             const DRAG_START_MOVE_PX = interactionTuning.dragStartMovePx;
+            const DRAG_START_MOVE_PX_TOUCH = interactionTuning.dragStartMovePxTouch;
+            const DRAG_START_MOVE_PX_PEN = interactionTuning.dragStartMovePxPen;
             const PAN_SCALE = interactionTuning.panScale;
             const PINCH_SCALE = interactionTuning.pinchScale;
             let lastTap = null;
@@ -397,13 +402,23 @@
                     gesture.mode = 'pinch-pan';
                     gesture.pinchDistance = pinchDistance(a, b);
                     gesture.midpoint = midpoint(a, b);
-                } else if (touches.length === 1 && gesture.mode === 'none') {
+                } else if (
+                    touches.length === 1
+                    && gesture.mode === 'none'
+                    && interactionTuning.touchPanMode === 'single_finger'
+                ) {
                     gesture.mode = 'touch-pan';
                 } else if (touches.length === 0) {
                     gesture.mode = 'none';
                     gesture.pinchDistance = 0;
                     gesture.midpoint = null;
                 }
+            }
+
+            function dragThresholdForPointerType(pointerType) {
+                if (pointerType === 'touch') return DRAG_START_MOVE_PX_TOUCH;
+                if (pointerType === 'pen') return DRAG_START_MOVE_PX_PEN;
+                return DRAG_START_MOVE_PX;
             }
 
             streamImg.addEventListener('pointerdown', e => {
@@ -524,7 +539,8 @@
                         clearLongPressTimer(e.pointerId);
                     }
 
-                    if (!start.dragging && moved >= DRAG_START_MOVE_PX) {
+                    const dragThreshold = dragThresholdForPointerType(start.pointerType || e.pointerType);
+                    if (!start.dragging && moved >= dragThreshold) {
                         start.dragging = true;
                         start.dragDownSent = sendButtonAt(e, 0, 1);
                     }
