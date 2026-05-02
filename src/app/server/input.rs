@@ -53,8 +53,9 @@ pub async fn input_handler(
     };
 
     log::info!(
-        "Received input: type={}, x={}, y={}, btn={:?}, st={:?} | mapped to abs_x={}, abs_y={}",
+        "Received input: type={}, ptr={:?}, x={}, y={}, btn={:?}, st={:?} | mapped to abs_x={}, abs_y={}",
         event.event_type,
+        event.pointer_type,
         event.x,
         event.y,
         event.button,

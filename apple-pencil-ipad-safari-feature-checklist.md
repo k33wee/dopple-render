@@ -10,10 +10,10 @@
 
 ### 1. Cursor and Pointer Control
 
-- [ ] **Move Virtual Cursor** with Pencil (simulate mouse pointer)
+- [x] **Move Virtual Cursor** with Pencil (simulate mouse pointer)
   - Use Pointer Events API (`pointerType: "pen"`)
   - Support visual cursor indicator
-- [ ] **Single Tap / Click**
+- [x] **Single Tap / Click**
   - Tap to activate buttons/links (fires `pointerdown`/`pointerup`/`click`)
 - [ ] **Double Tap / Double Click**
   - Detect fast two consecutive taps for special actions (e.g., word select)

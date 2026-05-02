@@ -16,6 +16,7 @@ pub struct InputEvent {
     pub event_type: String,
     pub x: f64,
     pub y: f64,
+    pub pointer_type: Option<String>,
     pub button: Option<u32>,
     pub state: Option<u32>,
 }

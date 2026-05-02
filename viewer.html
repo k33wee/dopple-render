@@ -36,6 +36,7 @@
             background: #191919;
             user-select: none;
             display: block;
+            touch-action: none;
         }
         #info {
             position: absolute;
@@ -84,10 +85,16 @@
             streamImg.src = url + '?t=' + Date.now();
             container.classList.add('visible');
             // Setup input injection
+            function getPointerKind(e) {
+                const t = e && e.pointerType ? e.pointerType : '';
+                if (t === 'pen' || t === 'touch' || t === 'mouse') return t;
+                return 'unknown';
+            }
+
             function sendEvent(type, e, state, button) {
                 const rect = streamImg.getBoundingClientRect();
-                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                const clientX = e.clientX;
+                const clientY = e.clientY;
 
                 // Get natural and rendered image dimensions
                 const natW = streamImg.naturalWidth;
@@ -125,19 +132,92 @@
                         event_type: type,
                         x: x,
                         y: y,
+                        pointer_type: getPointerKind(e),
                         button: button,
                         state: state
                     })
                 }).catch(err => console.error(err));
                 e.preventDefault();
             }
-            streamImg.onmousemove = e => sendEvent('motion', e, null, null);
-            streamImg.onmousedown = e => sendEvent('button', e, 1, e.button);
-            streamImg.onmouseup = e => sendEvent('button', e, 0, e.button);
-            // Touch support
-            streamImg.ontouchmove = e => sendEvent('motion', e, null, null);
-            streamImg.ontouchstart = e => sendEvent('button', e, 1, 0);
-            streamImg.ontouchend = e => sendEvent('button', e, 0, 0);
+
+            // Pointer Events: explicit pen/touch distinction with graceful mouse support.
+            const activePointers = new Map();
+            const pointerStarts = new Map();
+            const TAP_MAX_MOVE_PX = 14;
+            const TAP_MAX_DURATION_MS = 280;
+
+            function shouldHandlePointer(e) {
+                return e.pointerType === 'pen' || e.pointerType === 'touch' || e.pointerType === 'mouse';
+            }
+
+            streamImg.addEventListener('pointerdown', e => {
+                if (!shouldHandlePointer(e)) return;
+                activePointers.set(e.pointerId, e.pointerType || 'unknown');
+                pointerStarts.set(e.pointerId, {
+                    x: e.clientX,
+                    y: e.clientY,
+                    t: Date.now()
+                });
+                if (e.target && e.target.setPointerCapture) {
+                    try {
+                        e.target.setPointerCapture(e.pointerId);
+                    } catch (_) {
+                        // Ignore capture failures; event flow still works.
+                    }
+                }
+                sendEvent('motion', e, null, null);
+            });
+
+            streamImg.addEventListener('pointermove', e => {
+                if (!shouldHandlePointer(e)) return;
+                if (!activePointers.has(e.pointerId) && e.pointerType !== 'mouse') return;
+                sendEvent('motion', e, null, null);
+            });
+
+            streamImg.addEventListener('pointerup', e => {
+                if (!shouldHandlePointer(e)) return;
+                sendEvent('motion', e, null, null);
+
+                const start = pointerStarts.get(e.pointerId);
+                if (start) {
+                    const dt = Date.now() - start.t;
+                    const dx = e.clientX - start.x;
+                    const dy = e.clientY - start.y;
+                    const moved = Math.hypot(dx, dy);
+
+                    // Tap == click: emit down+up only for short, low-movement gestures.
+                    if (dt <= TAP_MAX_DURATION_MS && moved <= TAP_MAX_MOVE_PX) {
+                        sendEvent('button', e, 1, 0);
+                        sendEvent('button', e, 0, 0);
+                    }
+                }
+
+                activePointers.delete(e.pointerId);
+                pointerStarts.delete(e.pointerId);
+            });
+
+            streamImg.addEventListener('pointercancel', e => {
+                activePointers.delete(e.pointerId);
+                pointerStarts.delete(e.pointerId);
+            });
+
+            // Fallback for browsers without Pointer Events.
+            if (!window.PointerEvent) {
+                streamImg.onmousemove = e => sendEvent('motion', e, null, null);
+                streamImg.onmousedown = e => sendEvent('motion', e, null, null);
+                streamImg.ontouchmove = e => {
+                    if (e.touches && e.touches[0]) {
+                        sendEvent('motion', {
+                            clientX: e.touches[0].clientX,
+                            clientY: e.touches[0].clientY,
+                            pointerType: 'touch',
+                            preventDefault: () => e.preventDefault()
+                        }, null, null);
+                    }
+                };
+                streamImg.ontouchstart = streamImg.ontouchmove;
+            }
+
             // Prevent context menu
             streamImg.oncontextmenu = e => { e.preventDefault(); return false; };
             streamImg.onload = function() {
