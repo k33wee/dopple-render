@@ -1,4 +1,4 @@
 mod application;
 mod model;
 
-pub use model::AppModel;
+pub use model::{AppModel, InteractionTuningProfile};

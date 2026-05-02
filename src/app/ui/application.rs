@@ -1,4 +1,4 @@
-use super::model::AppModel;
+use super::model::{AppModel, InteractionTuningProfile};
 use crate::app::Message;
 use cosmic::iced::Subscription;
 use cosmic::iced::window::Id;
@@ -9,11 +9,24 @@ use cosmic::theme;
 use cosmic::widget;
 use wl_clipboard_rs::copy::{MimeType, Options, Source};
 
-fn build_lan_url(api: u16, port: u16) -> String {
+fn build_lan_url(api: u16, port: u16, profile: InteractionTuningProfile) -> String {
     if let Some(ip) = local_ipaddress::get() {
-        format!("http://{}:{}/?port={}&api={}", ip, api, port, api)
+        format!(
+            "http://{}:{}/?port={}&api={}&{}",
+            ip,
+            api,
+            port,
+            api,
+            profile.query_string()
+        )
     } else {
-        format!("http://localhost:{}/?port={}&api={}", api, port, api)
+        format!(
+            "http://localhost:{}/?port={}&api={}&{}",
+            api,
+            port,
+            api,
+            profile.query_string()
+        )
     }
 }
 
@@ -23,6 +36,20 @@ fn build_qr_data(url: &str) -> Option<cosmic::widget::qr_code::Data> {
         Err(err) => {
             log::warn!("Failed to generate QR code from URL: {}", err);
             None
+        }
+    }
+}
+
+impl AppModel {
+    fn refresh_share_artifacts(&mut self) {
+        if let Some(video_port) = self.sharing_port {
+            let api = self.api_port.unwrap_or(video_port);
+            let lan_url = build_lan_url(api, video_port, self.tuning_profile);
+            self.qr_data = build_qr_data(&lan_url);
+            self.share_url = Some(lan_url);
+        } else {
+            self.qr_data = None;
+            self.share_url = None;
         }
     }
 }
@@ -62,6 +89,7 @@ impl cosmic::Application for AppModel {
                 session_details: None,
                 axum_shutdown_tx: None,
                 axum_thread: None,
+                tuning_profile: InteractionTuningProfile::Balanced,
             },
             Task::none(),
         )
@@ -92,6 +120,15 @@ impl cosmic::Application for AppModel {
                     ))
                 })
             }
+            Message::SelectInteractionProfile(profile) => {
+                self.tuning_profile = profile;
+                self.refresh_share_artifacts();
+                self.status = Some(format!(
+                    "Interaction profile set to {}",
+                    self.tuning_profile.label()
+                ));
+                Task::none()
+            }
             Message::Surface(cosmic::surface::Action::DestroyPopup(id)) => {
                 if self.popup == Some(id) {
                     log::debug!("Clearing popup state for id {:?}", id);
@@ -117,15 +154,7 @@ impl cosmic::Application for AppModel {
                 }
                 self.axum_shutdown_tx = api_shutdown_tx;
 
-                if let Some(video_port) = self.sharing_port {
-                    let api = self.api_port.unwrap_or(video_port);
-                    let lan_url = build_lan_url(api, video_port);
-                    self.qr_data = build_qr_data(&lan_url);
-                    self.share_url = Some(lan_url);
-                } else {
-                    self.qr_data = None;
-                    self.share_url = None;
-                }
+                self.refresh_share_artifacts();
 
                 Task::none()
             }
@@ -247,7 +276,42 @@ impl cosmic::Application for AppModel {
                                 let share_url = state
                                     .share_url
                                     .clone()
-                                    .unwrap_or_else(|| build_lan_url(state.api_port.unwrap_or(port), port));
+                                    .unwrap_or_else(|| {
+                                        build_lan_url(
+                                            state.api_port.unwrap_or(port),
+                                            port,
+                                            state.tuning_profile,
+                                        )
+                                    });
+
+                                let profile_row = InteractionTuningProfile::ALL.iter().fold(
+                                    widget::row::with_capacity(3).spacing(8).width(Length::Fill),
+                                    |row, profile| {
+                                        let btn = if *profile == state.tuning_profile {
+                                            widget::button::suggested(profile.label())
+                                        } else {
+                                            widget::button::standard(profile.label())
+                                        }
+                                        .width(Length::FillPortion(1))
+                                        .on_press(Message::SelectInteractionProfile(*profile));
+                                        row.push(btn)
+                                    },
+                                );
+
+                                let tuning_sheet = widget::container(
+                                    widget::column::with_capacity(3)
+                                        .spacing(8)
+                                        .push(widget::text::title4("Interaction profile"))
+                                        .push(widget::text(
+                                            "Switch tuning and QR/URL update instantly.",
+                                        ))
+                                        .push(profile_row),
+                                )
+                                .width(Length::Fill)
+                                .class(theme::Container::Card)
+                                .padding(12);
+
+                                content = content.push(tuning_sheet);
 
                                 let live_header = widget::column::with_capacity(2)
                                     .spacing(6)
@@ -310,11 +374,36 @@ impl cosmic::Application for AppModel {
                                         .padding(12),
                                 );
                             } else {
+                                let profile_row = InteractionTuningProfile::ALL.iter().fold(
+                                    widget::row::with_capacity(3).spacing(8).width(Length::Fill),
+                                    |row, profile| {
+                                        let btn = if *profile == state.tuning_profile {
+                                            widget::button::suggested(profile.label())
+                                        } else {
+                                            widget::button::standard(profile.label())
+                                        }
+                                        .width(Length::FillPortion(1))
+                                        .on_press(Message::SelectInteractionProfile(*profile));
+                                        row.push(btn)
+                                    },
+                                );
+
                                 let intro = widget::column::with_capacity(3)
                                     .spacing(8)
                                     .push(widget::text::title3("Dopple Render"))
                                     .push(widget::text("Start sharing and connect from any device."))
                                     .push(widget::text::caption("A QR code will be generated automatically."));
+
+                                let tuning_sheet = widget::container(
+                                    widget::column::with_capacity(3)
+                                        .spacing(8)
+                                        .push(widget::text::title4("Interaction profile"))
+                                        .push(widget::text("Choose how responsive touch/pen gestures should feel."))
+                                        .push(profile_row),
+                                )
+                                .width(Length::Fill)
+                                .class(theme::Container::Card)
+                                .padding(12);
 
                                 content = content
                                     .push(
@@ -323,6 +412,7 @@ impl cosmic::Application for AppModel {
                                             .class(theme::Container::Card)
                                             .padding(16),
                                     )
+                                    .push(tuning_sheet)
                                     .push(
                                         widget::button::suggested("Start Mirroring")
                                             .width(Length::Fill)

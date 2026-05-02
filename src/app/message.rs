@@ -1,3 +1,5 @@
+use crate::app::ui::InteractionTuningProfile;
+
 pub type MirrorResult = Result<
     (
         String,
@@ -17,4 +19,5 @@ pub enum Message {
     MirrorReady(MirrorResult),
     Surface(cosmic::surface::Action),
     CopyUrlRequested(String),
+    SelectInteractionProfile(InteractionTuningProfile),
 }

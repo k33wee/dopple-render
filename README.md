@@ -27,6 +27,8 @@ A modern Linux screen-mirroring and remote-control applet for COSMIC.
 - Two-touch pinch/pan gesture mapping.
 - Apple Pencil pressure propagation (`PointerEvent.pressure`) to backend.
 - Visual cursor feedback with pressure-based size changes.
+- Applet-side interaction profile selector (Precision / Balanced / Fast).
+- URL + QR code automatically regenerate when profile changes.
 
 ### Interaction Safety
 - Native browser interactions are suppressed on the viewer surface to reduce conflicts:
@@ -82,6 +84,7 @@ cargo run
 2. Select **Start Mirroring**.
 3. Copy the viewer URL shown in the popup.
 4. Open it in a browser on another device in the same LAN.
+5. Optional: switch interaction profile in the popup; the URL and QR code update instantly.
 
 ---
 
@@ -96,11 +99,18 @@ cargo run
 - **Pinch**: two-finger pinch/pan emits zoom/pan-like wheel deltas.
 - **Pressure feedback**: cursor size changes with stylus pressure.
 
+Applet profile meanings:
+- **Precision**: tighter thresholds, slower/more deliberate gestures.
+- **Balanced**: default profile for mixed Pencil + touch usage.
+- **Fast**: quicker taps/gestures with higher pan/zoom sensitivity.
+
 ---
 
 ## Gesture Tuning (URL Query Params)
 
 You can tune interaction feel directly from the viewer URL.
+
+If you use the applet profile selector, these parameters are injected automatically into the URL and QR code.
 
 Example:
 

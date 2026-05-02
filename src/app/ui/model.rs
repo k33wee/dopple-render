@@ -1,5 +1,46 @@
 use cosmic::iced::window::Id;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InteractionTuningProfile {
+    Precision,
+    #[default]
+    Balanced,
+    Fast,
+}
+
+impl InteractionTuningProfile {
+    pub const ALL: [InteractionTuningProfile; 3] = [
+        InteractionTuningProfile::Precision,
+        InteractionTuningProfile::Balanced,
+        InteractionTuningProfile::Fast,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            InteractionTuningProfile::Precision => "Precision",
+            InteractionTuningProfile::Balanced => "Balanced",
+            InteractionTuningProfile::Fast => "Fast",
+        }
+    }
+
+    pub fn query_string(self) -> &'static str {
+        match self {
+            // Slower + tighter gesture thresholds for deliberate control.
+            InteractionTuningProfile::Precision => {
+                "tap_ms=220&tap_move=9&double_tap_ms=260&double_tap_move=18&long_press_ms=420&drag_px=11&pan_scale=1.25&pinch_scale=1.2"
+            }
+            // Default mixed profile for iPad Pencil + touch.
+            InteractionTuningProfile::Balanced => {
+                "tap_ms=250&tap_move=12&double_tap_ms=300&double_tap_move=24&long_press_ms=450&drag_px=14&pan_scale=1.7&pinch_scale=1.45"
+            }
+            // Quicker interactions + higher pan/zoom sensitivity.
+            InteractionTuningProfile::Fast => {
+                "tap_ms=300&tap_move=16&double_tap_ms=360&double_tap_move=32&long_press_ms=520&drag_px=18&pan_scale=2.15&pinch_scale=1.85"
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct AppModel {
     pub(super) core: cosmic::Core,
@@ -16,4 +57,5 @@ pub struct AppModel {
     pub(super) session_details: Option<String>,
     pub(super) axum_shutdown_tx: Option<std::sync::mpsc::Sender<()>>,
     pub(super) axum_thread: Option<std::thread::JoinHandle<()>>,
+    pub(super) tuning_profile: InteractionTuningProfile,
 }
