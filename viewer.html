@@ -12,6 +12,10 @@
             width: 100vw;
             height: 100vh;
             overflow: hidden;
+            overscroll-behavior: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
         }
         h1 {
             margin-bottom: 20px;
@@ -35,6 +39,8 @@
             object-fit: contain;
             background: #191919;
             user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
             display: block;
             touch-action: none;
         }
@@ -59,7 +65,7 @@
 </head>
 <body>
     <div id="stream-container">
-        <img id="stream" alt="MJPEG Stream">
+        <img id="stream" alt="MJPEG Stream" draggable="false">
         <div id="info" class="info"></div>
     </div>
     <script>
@@ -145,6 +151,33 @@
             const pointerStarts = new Map();
             const TAP_MAX_MOVE_PX = 14;
             const TAP_MAX_DURATION_MS = 280;
+
+            // Lock interaction surface to custom logic and suppress browser-native handlers.
+            const suppressNativeInteraction = e => {
+                e.preventDefault();
+                e.stopPropagation();
+            };
+
+            [
+                'click',
+                'dblclick',
+                'auxclick',
+                'contextmenu',
+                'dragstart',
+                'selectstart',
+                'gesturestart',
+                'gesturechange',
+                'gestureend',
+                'touchstart',
+                'touchmove',
+                'touchend',
+                'wheel'
+            ].forEach(evtName => {
+                streamImg.addEventListener(evtName, suppressNativeInteraction, {
+                    capture: true,
+                    passive: false
+                });
+            });
 
             function shouldHandlePointer(e) {
                 return e.pointerType === 'pen' || e.pointerType === 'touch' || e.pointerType === 'mouse';
