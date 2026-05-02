@@ -1,46 +1,73 @@
----
 # Dopple Render
 
-A modern Linux screen-mirroring and remote-control applet for COSMIC.
+Dopple Render is a COSMIC applet for LAN screen mirroring and remote browser-based control.
 
-- Start sharing from the applet popup.
-- Open the generated viewer URL from any device on your LAN.
-- Control the shared screen with mouse, touch, or Apple Pencil (Pointer Events).
+- Start sharing from the panel popup.
+- Open the generated URL or scan the QR code from any device on your network.
+- Control the shared screen with mouse, touch, or Apple Pencil.
 
----
+## What is currently implemented
 
-## Features
+### Core streaming
+- PipeWire portal screen capture integration.
+- GStreamer MJPEG stream pipeline.
+- Built-in HTTP proxy for browser stream playback.
+- Built-in Axum control server (`/input`) and viewer page (`/` and `/viewer.html`).
+- Auto-generated viewer URL and QR code in applet popup.
 
-### Streaming
-- Zero-config LAN screen sharing (PipeWire + GStreamer).
-- Browser viewer served directly by the Rust app (no external web server).
-- Auto-connect viewer URL (`?port=...&api=...`) with no manual setup.
+### Remote input pipeline
+- Pointer event ingestion over HTTP JSON.
+- Absolute pointer mapping into host screen coordinates.
+- Left/middle/right button injection via uinput.
+- Scroll injection via relative wheel events (vertical + horizontal).
+- Window-aware coordinate mapping for focused-window sharing.
 
-### Remote Input
-- Remote virtual cursor movement.
-- Explicit input-source distinction (`pointerType`: pen / touch / mouse).
-- Single tap click.
+### Apple Pencil / touch interaction (implemented)
+
+#### Cursor and pointer control
+- Move virtual cursor with Pointer Events (`pointerType` aware).
+- Single tap / click.
 - Double tap / double click.
-- Long press context click (right click).
-- Drag initiation and release (left button hold/release).
-- Scroll / pan gestures.
-- Two-touch pinch/pan gesture mapping.
-- Apple Pencil pressure propagation (`PointerEvent.pressure`) to backend.
-- Visual cursor feedback with pressure-based size changes.
-- Applet-side interaction profile selector (Precision / Balanced / Fast).
-- URL + QR code automatically regenerate when profile changes.
+- Long press / context click (right click simulation).
+- Drag-and-drop initiation (press-hold on movement threshold + release).
+- Scroll / pan gesture support.
+- Pinch/zoom-style gesture mapping (touch multi-pointer path).
 
-### Interaction Safety
-- Native browser interactions are suppressed on the viewer surface to reduce conflicts:
-  - text selection
-  - image dragging
-  - context menu popups
-  - touch gesture defaults where possible
-- Note: Some OS-level gestures (for example iPad system-edge gestures) cannot be fully disabled by web apps.
+#### Form and input controls
+- Check/uncheck checkboxes.
+- Radio button selection.
+- Select dropdown interaction.
+- Slider/range manipulation.
+- Date/time picker activation.
+- File input activation (tap to open picker flow on remote page).
 
----
+#### Device features
+- Apple Pencil pressure capture (`PointerEvent.pressure`) and forwarding.
+- Touch vs pen distinction in event payloads and handling.
+- Visual pointer feedback with pressure-responsive cursor size.
 
-## Quick Start
+### Interaction customization
+- Applet profile selector:
+  - Precision
+  - Balanced (default)
+  - Fast
+- Profile selection instantly regenerates:
+  - Viewer URL
+  - QR code payload
+- URL-level tuning params for custom gesture behavior.
+
+### Browser-conflict mitigation
+- Viewer surface suppresses many native browser interactions (context menu, selection, dragstart, gesture events, etc.) to prioritize remote-control behavior.
+- Note: OS-level edge/system gestures (especially on iPadOS) cannot be fully disabled by web apps.
+
+## Not fully implemented yet (known gaps)
+- Full accessibility validation (VoiceOver/ARIA/contrast audit).
+- Tilt/angle processing (`tiltX` / `tiltY`) for advanced stylus workflows.
+- Clipboard workflow overlays.
+- Back/forward/reload/tab/search UI layer.
+- Annotation/drawing overlays.
+
+## Quick start
 
 ### 1) Install dependencies (Debian/Ubuntu example)
 
@@ -67,7 +94,7 @@ sudo apt install \
   libclang-dev
 ```
 
-Also install Rust stable via rustup: https://rustup.rs
+Install Rust stable via rustup: https://rustup.rs
 
 ### 2) Build and run
 
@@ -79,105 +106,106 @@ cargo run
 ```
 
 ### 3) Use
-
 1. Click the Dopple Render panel icon.
-2. Select **Start Mirroring**.
-3. Copy the viewer URL shown in the popup.
-4. Open it in a browser on another device in the same LAN.
-5. Optional: switch interaction profile in the popup; the URL and QR code update instantly.
+2. Choose an interaction profile (optional).
+3. Click **Start Mirroring**.
+4. Open the generated URL or scan the QR code.
+5. Control from browser.
 
----
+## Gesture tuning parameters
 
-## Viewer Controls (Current Behavior)
-
-- **Move cursor**: move pen/finger/mouse over the viewer.
-- **Single click**: short tap.
-- **Double click**: two quick taps close together.
-- **Right click**: press-and-hold.
-- **Drag**: move beyond drag threshold; button is held until release.
-- **Scroll/Pan**: one-finger touch drag emits scroll deltas.
-- **Pinch**: two-finger pinch/pan emits zoom/pan-like wheel deltas.
-- **Pressure feedback**: cursor size changes with stylus pressure.
-
-Applet profile meanings:
-- **Precision**: tighter thresholds, slower/more deliberate gestures.
-- **Balanced**: default profile for mixed Pencil + touch usage.
-- **Fast**: quicker taps/gestures with higher pan/zoom sensitivity.
-
----
-
-## Gesture Tuning (URL Query Params)
-
-You can tune interaction feel directly from the viewer URL.
-
-If you use the applet profile selector, these parameters are injected automatically into the URL and QR code.
+The viewer accepts optional query parameters.
 
 Example:
 
 ```text
-http://HOST:API_PORT/?port=STREAM_PORT&api=API_PORT&tap_ms=240&tap_move=10&long_press_ms=420&drag_px=12&pan_scale=1.9&pinch_scale=1.6
+http://HOST:API_PORT/?port=STREAM_PORT&api=API_PORT&tap_ms=240&tap_move=10&long_press_ms=420&drag_px=12&drag_px_touch=6&drag_px_pen=4&pan_scale=1.9&pinch_scale=1.6&touch_pan_mode=two_finger
 ```
 
-Available parameters:
-
-- `tap_move` (px): max movement allowed for tap click.
-- `tap_ms` (ms): max duration allowed for tap click.
-- `double_tap_ms` (ms): max delay between taps for double-click.
-- `double_tap_move` (px): max distance between taps for double-click.
+Parameters:
+- `tap_move` (px): max movement for tap click.
+- `tap_ms` (ms): max duration for tap click.
+- `double_tap_ms` (ms): max interval for double-tap.
+- `double_tap_move` (px): max spacing for double-tap.
 - `long_press_ms` (ms): hold duration for right-click.
-- `drag_px` (px): movement threshold to start drag.
-- `drag_px_touch` (px): touch-specific drag threshold (helps sliders/forms).
-- `drag_px_pen` (px): pen-specific drag threshold (helps precision controls).
-- `pan_scale` (float): touch pan sensitivity.
+- `drag_px` (px): generic drag start threshold.
+- `drag_px_touch` (px): touch-specific drag threshold.
+- `drag_px_pen` (px): pen-specific drag threshold.
+- `pan_scale` (float): pan sensitivity.
 - `pinch_scale` (float): pinch sensitivity.
-- `touch_pan_mode` (`two_finger` or `single_finger`):
-  - `two_finger` (default): single-touch is optimized for clicking/dragging form controls; two-finger handles pan/pinch.
-  - `single_finger`: restores one-finger pan behavior.
+- `touch_pan_mode`:
+  - `two_finger` (default): single-touch prioritizes form/control interaction, two-finger handles pan/pinch.
+  - `single_finger`: one-finger pan behavior.
 
-Current default tuning (iPad-friendly):
+### Profile defaults
 
-- `tap_move=12`
+Precision:
+- `tap_ms=220`
+- `tap_move=9`
+- `double_tap_ms=260`
+- `double_tap_move=18`
+- `long_press_ms=420`
+- `drag_px=11`
+- `drag_px_touch=5`
+- `drag_px_pen=3`
+- `pan_scale=1.25`
+- `pinch_scale=1.2`
+- `touch_pan_mode=two_finger`
+
+Balanced:
 - `tap_ms=250`
+- `tap_move=12`
 - `double_tap_ms=300`
 - `double_tap_move=24`
 - `long_press_ms=450`
 - `drag_px=14`
+- `drag_px_touch=6`
+- `drag_px_pen=4`
 - `pan_scale=1.7`
 - `pinch_scale=1.45`
+- `touch_pan_mode=two_finger`
 
----
+Fast:
+- `tap_ms=300`
+- `tap_move=16`
+- `double_tap_ms=360`
+- `double_tap_move=32`
+- `long_press_ms=520`
+- `drag_px=18`
+- `drag_px_touch=8`
+- `drag_px_pen=5`
+- `pan_scale=2.15`
+- `pinch_scale=1.85`
+- `touch_pan_mode=two_finger`
 
-## Linux Dependencies (Summary)
+## Refactored Rust module layout
 
-Required components include:
+The codebase is organized into focused modules with small files:
 
-- PipeWire 0.3 and headers
-- GStreamer 1.0 runtime + dev packages
-- uinput dev headers
-- GTK3 headers
-- Common Rust native build deps (`pkg-config`, `clang`, SSL, DBus, udev, etc.)
+- `src/app/ui/`
+  - `application.rs`: app trait glue and panel/popup orchestration
+  - `update.rs`: message/update state transitions
+  - `popup.rs`: popup UI composition
+  - `share.rs`: URL/QR share artifact generation
+  - `model.rs`: app state and interaction profile definitions
 
-If you use Fedora/Arch/other distributions, install equivalent package names.
+- `src/app/window_watcher/`
+  - `state.rs`: watcher state structures
+  - `dispatch_toplevel.rs`: toplevel protocol dispatch handlers
+  - `dispatch_output.rs`: output and xdg-output dispatch handlers
+  - `dispatch_registry.rs`: registry/global binding dispatch
+  - `spawn.rs`: watcher thread/event-loop bootstrap
+  - `types.rs`: public geometry/watcher output structs
 
----
+- `src/app/server/`
+  - input handling, state, transport, and viewer routes.
 
 ## Troubleshooting
 
-- Ensure `gst-launch-1.0` is installed and available in `PATH`.
-- Ensure you run under a Wayland session with portal access.
-- If viewer cannot connect, allow the displayed ports through local firewall rules.
-- If scrolling does not work, ensure uinput permissions and kernel input support are available.
-
----
-
-## Development Notes
-
-- Backend + viewer are both served by the Rust applet.
-- Main interaction frontend: `viewer.html`
-- Input API endpoint: `POST /input`
-- Core stack: Rust, Axum, PipeWire portal, GStreamer, uinput, COSMIC/libcosmic.
-
----
+- Ensure `gst-launch-1.0` is in PATH.
+- Ensure Wayland + portal access is available.
+- Ensure firewall allows dynamic stream/control ports.
+- If scroll doesn’t work, verify uinput permissions and kernel input support.
 
 ## License
 

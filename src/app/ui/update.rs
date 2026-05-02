@@ -1,0 +1,126 @@
+use super::model::AppModel;
+use crate::app::Message;
+use cosmic::prelude::*;
+use wl_clipboard_rs::copy::{MimeType, Options, Source};
+
+pub(super) fn handle_message(
+    model: &mut AppModel,
+    message: Message,
+) -> Task<cosmic::Action<Message>> {
+    log::debug!("Received message: {:?}", message);
+
+    match message {
+        Message::CopyUrlRequested(text) => copy_url(model, text),
+        Message::StartMirror => start_mirror(model),
+        Message::SelectInteractionProfile(profile) => {
+            model.tuning_profile = profile;
+            model.refresh_share_artifacts();
+            model.status = Some(format!(
+                "Interaction profile set to {}",
+                model.tuning_profile.label()
+            ));
+            Task::none()
+        }
+        Message::Surface(cosmic::surface::Action::DestroyPopup(id)) => destroy_popup(model, id),
+        Message::Surface(a) => {
+            cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(a)))
+        }
+        Message::MirrorReady(Ok((info, port, api_port, pid, token, api_shutdown_tx))) => {
+            model.capturing = false;
+            model.error = None;
+            model.status = Some("Mirroring is active".to_string());
+            model.sharing_port = port;
+            model.api_port = api_port;
+            model.sharing_pid = pid;
+            model.session_details = Some(info);
+            if token.is_some() {
+                model.restore_token = token;
+            }
+            model.axum_shutdown_tx = api_shutdown_tx;
+            model.refresh_share_artifacts();
+            Task::none()
+        }
+        Message::MirrorReady(Err(e)) => {
+            model.capturing = false;
+            model.error = Some(e);
+            model.status = None;
+            model.sharing_port = None;
+            model.api_port = None;
+            model.sharing_pid = None;
+            model.share_url = None;
+            model.qr_data = None;
+            model.session_details = None;
+            Task::none()
+        }
+        Message::StopMirror => stop_mirror(model),
+    }
+}
+
+fn copy_url(model: &mut AppModel, text: String) -> Task<cosmic::Action<Message>> {
+    let _ = Options::new().copy(
+        Source::Bytes(text.as_bytes().to_vec().into()),
+        MimeType::Autodetect,
+    );
+    model.status = Some("Viewer URL copied to clipboard!".to_string());
+    Task::none()
+}
+
+fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
+    model.capturing = true;
+    model.status = Some("Waiting for screen-share permission...".to_string());
+    model.error = None;
+    model.share_url = None;
+    model.qr_data = None;
+    model.session_details = None;
+    let token = model.restore_token.clone();
+    cosmic::task::future(async move {
+        cosmic::action::app(Message::MirrorReady(
+            crate::app::screencast::request_screencast(token).await,
+        ))
+    })
+}
+
+fn destroy_popup(model: &mut AppModel, id: cosmic::iced::window::Id) -> Task<cosmic::Action<Message>> {
+    if model.popup == Some(id) {
+        log::debug!("Clearing popup state for id {:?}", id);
+        model.popup = None;
+    }
+    cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(
+        cosmic::surface::Action::DestroyPopup(id),
+    )))
+}
+
+fn stop_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
+    if let Some(pid) = model.sharing_pid {
+        unsafe {
+            let r = libc::kill(pid as i32, libc::SIGTERM);
+            if r != 0 {
+                log::warn!(
+                    "Failed to SIGTERM pid {}: {}",
+                    pid,
+                    std::io::Error::last_os_error()
+                );
+            } else {
+                log::info!("Sent SIGTERM to pid {}", pid);
+            }
+        }
+        model.sharing_pid = None;
+    }
+
+    model.sharing_port = None;
+    model.api_port = None;
+    model.restore_token = None;
+    model.share_url = None;
+    model.qr_data = None;
+    model.session_details = None;
+
+    if let Some(tx) = model.axum_shutdown_tx.take() {
+        let _ = tx.send(());
+    }
+    if let Some(handle) = model.axum_thread.take() {
+        let _ = handle.join();
+    }
+
+    model.status = Some("Stopped sharing".to_string());
+    Task::none()
+}

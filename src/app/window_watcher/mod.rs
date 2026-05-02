@@ -1,5 +1,9 @@
+mod dispatch_output;
+mod dispatch_registry;
+mod dispatch_toplevel;
+mod spawn;
+mod state;
 mod types;
-mod watcher;
 
 pub use types::WindowGeometry;
-pub use watcher::spawn_watcher;
+pub use spawn::spawn_watcher;
