@@ -1,5 +1,48 @@
 use super::{AppState, InputEvent};
 
+const MAX_PRESSURE: i32 = 4095;
+
+fn is_pen_event(event: &InputEvent) -> bool {
+    event.pointer_type.as_deref() == Some("pen")
+}
+
+fn pressure_value(event: &InputEvent) -> i32 {
+    (event.pressure.unwrap_or(0.0).clamp(0.0, 1.0) * MAX_PRESSURE as f64).round() as i32
+}
+
+fn tilt_value(value: Option<f64>) -> i32 {
+    value.unwrap_or(0.0).round().clamp(-90.0, 90.0) as i32
+}
+
+fn sync_pen_axes(device: &mut uinput::Device, event: &InputEvent, abs_x: i32, abs_y: i32) {
+    let _ = device.send(uinput::event::absolute::Position::X, abs_x);
+    let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
+    let _ = device.send(uinput::event::absolute::Digi::Pressure, pressure_value(event));
+    let _ = device.send(uinput::event::absolute::Digi::TiltX, tilt_value(event.tilt_x));
+    let _ = device.send(uinput::event::absolute::Digi::TiltY, tilt_value(event.tilt_y));
+}
+
+fn sync_pen_frame(
+    device: &mut uinput::Device,
+    event: &InputEvent,
+    abs_x: i32,
+    abs_y: i32,
+    touch: i32,
+    stylus: i32,
+    stylus2: i32,
+    tool_pen: i32,
+) {
+    let _ = device.send(uinput::event::controller::Digi::Touch, touch);
+    let _ = device.send(uinput::event::absolute::Position::X, abs_x);
+    let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
+    let _ = device.send(uinput::event::absolute::Digi::Pressure, pressure_value(event));
+    let _ = device.send(uinput::event::absolute::Digi::TiltX, tilt_value(event.tilt_x));
+    let _ = device.send(uinput::event::absolute::Digi::TiltY, tilt_value(event.tilt_y));
+    let _ = device.send(uinput::event::controller::Digi::Stylus, stylus);
+    let _ = device.send(uinput::event::controller::Digi::Stylus2, stylus2);
+    let _ = device.send(uinput::event::controller::Digi::Pen, tool_pen);
+}
+
 pub async fn input_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
     axum::extract::Json(event): axum::extract::Json<InputEvent>,
@@ -69,28 +112,66 @@ pub async fn input_handler(
         abs_y
     );
 
-    let mut device = state.device.lock().await;
-
     match event.event_type.as_str() {
         "motion" => {
-            let _ = device.send(uinput::event::absolute::Position::X, abs_x);
-            let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
-            let _ = device.synchronize();
+            if is_pen_event(&event) {
+                let mut device = state.pen_device.lock().await;
+                let pressure_active = if pressure_value(&event) > 0 { 1 } else { 0 };
+                sync_pen_frame(&mut device, &event, abs_x, abs_y, pressure_active, 0, 0, 1);
+                let _ = device.synchronize();
+            } else {
+                let mut device = state.mouse_device.lock().await;
+                let _ = device.send(uinput::event::absolute::Position::X, abs_x);
+                let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
+                let _ = device.synchronize();
+            }
         }
         "button" => {
-            let _ = device.send(uinput::event::absolute::Position::X, abs_x);
-            let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
-
             if let (Some(btn), Some(st)) = (event.button, event.state) {
-                let mouse_btn = match btn {
-                    0 => uinput::event::controller::Mouse::Left,
-                    1 => uinput::event::controller::Mouse::Middle,
-                    2 => uinput::event::controller::Mouse::Right,
-                    _ => uinput::event::controller::Mouse::Left,
-                };
-                let _ = device.send(mouse_btn, st as i32);
-                let _ = device.send(uinput::event::controller::Digi::Touch, st as i32);
-                let _ = device.synchronize();
+                if is_pen_event(&event) {
+                    let mut device = state.pen_device.lock().await;
+                    let pressure_or_touch = if btn == 0 && st == 1 {
+                        1
+                    } else if pressure_value(&event) > 0 {
+                        1
+                    } else {
+                        0
+                    };
+                    let stylus = if btn == 2 { st as i32 } else { 0 };
+                    let stylus2 = if btn == 1 { st as i32 } else { 0 };
+                    let tool_pen = if btn == 0 && st == 0 && pressure_or_touch == 0 {
+                        0
+                    } else {
+                        1
+                    };
+
+                    sync_pen_frame(
+                        &mut device,
+                        &event,
+                        abs_x,
+                        abs_y,
+                        pressure_or_touch,
+                        stylus,
+                        stylus2,
+                        tool_pen,
+                    );
+
+                    let _ = device.synchronize();
+                } else {
+                    let mut device = state.mouse_device.lock().await;
+                    let _ = device.send(uinput::event::absolute::Position::X, abs_x);
+                    let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
+
+                    let mouse_btn = match btn {
+                        0 => uinput::event::controller::Mouse::Left,
+                        1 => uinput::event::controller::Mouse::Middle,
+                        2 => uinput::event::controller::Mouse::Right,
+                        _ => uinput::event::controller::Mouse::Left,
+                    };
+                    let _ = device.send(mouse_btn, st as i32);
+                    let _ = device.send(uinput::event::controller::Digi::Touch, st as i32);
+                    let _ = device.synchronize();
+                }
             }
         }
         "scroll" => {
@@ -104,16 +185,20 @@ pub async fn input_handler(
                 } else {
                     0.12
                 };
-                let mut rem = state.scroll_remainder.lock().unwrap();
-                rem.0 += -dx * wheel_scale;
-                rem.1 += -dy * wheel_scale;
+                let (wheel_x, wheel_y) = {
+                    let mut rem = state.scroll_remainder.lock().unwrap();
+                    rem.0 += -dx * wheel_scale;
+                    rem.1 += -dy * wheel_scale;
 
-                let wheel_x = rem.0.trunc() as i32;
-                let wheel_y = rem.1.trunc() as i32;
+                    let wheel_x = rem.0.trunc() as i32;
+                    let wheel_y = rem.1.trunc() as i32;
 
-                rem.0 -= wheel_x as f64;
-                rem.1 -= wheel_y as f64;
+                    rem.0 -= wheel_x as f64;
+                    rem.1 -= wheel_y as f64;
+                    (wheel_x, wheel_y)
+                };
 
+                let mut device = state.mouse_device.lock().await;
                 if wheel_y != 0 {
                     let _ = device.send(uinput::event::relative::Wheel::Vertical, wheel_y);
                 }

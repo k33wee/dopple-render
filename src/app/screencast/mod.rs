@@ -14,7 +14,7 @@ use crate::app::server::{AppState, start_axum_server, start_raw_video_proxy};
 use crate::app::window_watcher::spawn_watcher;
 
 use metadata::extract_selected_stream;
-use runtime::{create_uinput_device, spawn_gstreamer};
+use runtime::{create_mouse_uinput_device, create_pen_uinput_device, spawn_gstreamer};
 
 pub async fn request_screencast(restore_token: Option<String>) -> MirrorResult {
     let proxy = Screencast::new()
@@ -94,7 +94,8 @@ pub async fn request_screencast(restore_token: Option<String>) -> MirrorResult {
             drop(listener);
 
             let pid = spawn_gstreamer(fd, selected.node_id, gst_port)?;
-            let uinput_dev = create_uinput_device();
+            let mouse_uinput_dev = create_mouse_uinput_device();
+            let pen_uinput_dev = create_pen_uinput_device();
 
             let watcher_data = spawn_watcher();
             let active_geometry = watcher_data.active_geometry;
@@ -102,7 +103,8 @@ pub async fn request_screencast(restore_token: Option<String>) -> MirrorResult {
 
             let app_state = AppState {
                 _gst_port: gst_port,
-                device: std::sync::Arc::new(tokio::sync::Mutex::new(uinput_dev)),
+                mouse_device: std::sync::Arc::new(tokio::sync::Mutex::new(mouse_uinput_dev)),
+                pen_device: std::sync::Arc::new(tokio::sync::Mutex::new(pen_uinput_dev)),
                 width: selected.width,
                 height: selected.height,
                 is_window: selected.is_window,
