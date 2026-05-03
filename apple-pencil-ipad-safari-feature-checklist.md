@@ -28,7 +28,7 @@
 ## 3) Device-Specific Signal Handling
 
 - [x] **Pressure Sensitivity** (`PointerEvent.pressure`)
-- [ ] **Tilt Data Usage** (`tiltX`, `tiltY`) for advanced behavior
+- [x] **Tilt Data Usage** (`tiltX`, `tiltY`) for advanced behavior
 - [x] **Touch vs Pencil Distinction** (`pointerType: "touch"` vs `"pen"`)
 - [x] **Visual Pencil Feedback** (cursor/ring behavior)
 

@@ -210,6 +210,8 @@
                     y: mapped.y,
                     pointer_type: getPointerKind(e),
                     pressure: typeof e.pressure === 'number' ? e.pressure : null,
+                    tilt_x: typeof e.tiltX === 'number' ? e.tiltX : null,
+                    tilt_y: typeof e.tiltY === 'number' ? e.tiltY : null,
                     button: null,
                     state: null,
                     delta_x: null,
@@ -227,6 +229,8 @@
                     y: mapped.y,
                     pointer_type: getPointerKind(e),
                     pressure: typeof e.pressure === 'number' ? e.pressure : null,
+                    tilt_x: typeof e.tiltX === 'number' ? e.tiltX : null,
+                    tilt_y: typeof e.tiltY === 'number' ? e.tiltY : null,
                     button,
                     state,
                     delta_x: null,
@@ -244,6 +248,8 @@
                     y: mapped.y,
                     pointer_type: kind || getPointerKind(e),
                     pressure: typeof e.pressure === 'number' ? e.pressure : null,
+                    tilt_x: typeof e.tiltX === 'number' ? e.tiltX : null,
+                    tilt_y: typeof e.tiltY === 'number' ? e.tiltY : null,
                     button: null,
                     state: null,
                     delta_x: dx,
@@ -269,6 +275,19 @@
                 const size = Math.round(14 + Math.max(0, Math.min(1, pressure)) * 18);
                 cursor.style.width = `${size}px`;
                 cursor.style.height = `${size}px`;
+
+                if (kind === 'pen' && typeof e.tiltX === 'number' && typeof e.tiltY === 'number') {
+                    const tx = Math.max(-90, Math.min(90, e.tiltX));
+                    const ty = Math.max(-90, Math.min(90, e.tiltY));
+                    const mag = Math.min(1, Math.hypot(tx, ty) / 90);
+                    const angle = Math.atan2(ty, tx) * (180 / Math.PI);
+                    const sx = 1 + mag * 0.35;
+                    const sy = 1 - mag * 0.2;
+                    cursor.style.transform = `translate(-50%, -50%) rotate(${angle}deg) scale(${sx}, ${sy})`;
+                } else {
+                    cursor.style.transform = 'translate(-50%, -50%)';
+                }
+
                 cursor.style.left = `${e.clientX}px`;
                 cursor.style.top = `${e.clientY}px`;
                 cursor.classList.add('visible');

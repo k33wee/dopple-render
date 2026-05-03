@@ -9,6 +9,7 @@ pub struct AppState {
     pub active_geometry:
         std::sync::Arc<std::sync::Mutex<Option<crate::app::window_watcher::WindowGeometry>>>,
     pub screen_size: std::sync::Arc<std::sync::Mutex<(i32, i32)>>,
+    pub scroll_remainder: std::sync::Arc<std::sync::Mutex<(f64, f64)>>,
 }
 
 #[derive(serde::Deserialize)]
@@ -18,6 +19,8 @@ pub struct InputEvent {
     pub y: f64,
     pub pointer_type: Option<String>,
     pub pressure: Option<f64>,
+    pub tilt_x: Option<f64>,
+    pub tilt_y: Option<f64>,
     pub button: Option<u32>,
     pub state: Option<u32>,
     pub delta_x: Option<f64>,

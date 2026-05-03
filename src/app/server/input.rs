@@ -53,10 +53,12 @@ pub async fn input_handler(
     };
 
     log::info!(
-        "Received input: type={}, ptr={:?}, pressure={:?}, x={}, y={}, btn={:?}, st={:?}, dx={:?}, dy={:?} | mapped to abs_x={}, abs_y={}",
+        "Received input: type={}, ptr={:?}, pressure={:?}, tilt_x={:?}, tilt_y={:?}, x={}, y={}, btn={:?}, st={:?}, dx={:?}, dy={:?} | mapped to abs_x={}, abs_y={}",
         event.event_type,
         event.pointer_type,
         event.pressure,
+        event.tilt_x,
+        event.tilt_y,
         event.x,
         event.y,
         event.button,
@@ -93,11 +95,19 @@ pub async fn input_handler(
         }
         "scroll" => {
             if let (Some(dx), Some(dy)) = (event.delta_x, event.delta_y) {
-                // Conventional wheel mapping:
+                // Conventional wheel mapping with remainder accumulation so
+                // small touch/pinch deltas are not dropped on each event.
                 //  - vertical up => positive wheel, down => negative
                 //  - horizontal left => positive hwheel, right => negative
-                let wheel_y = (-dy * 0.12).round() as i32;
-                let wheel_x = (-dx * 0.12).round() as i32;
+                let mut rem = state.scroll_remainder.lock().unwrap();
+                rem.0 += -dx * 0.12;
+                rem.1 += -dy * 0.12;
+
+                let wheel_x = rem.0.trunc() as i32;
+                let wheel_y = rem.1.trunc() as i32;
+
+                rem.0 -= wheel_x as f64;
+                rem.1 -= wheel_y as f64;
 
                 if wheel_y != 0 {
                     let _ = device.send(uinput::event::relative::Wheel::Vertical, wheel_y);
