@@ -357,6 +357,7 @@
             const DRAG_START_MOVE_PX_TOUCH = interactionTuning.dragStartMovePxTouch;
             const DRAG_START_MOVE_PX_PEN = interactionTuning.dragStartMovePxPen;
             const PAN_SCALE = interactionTuning.panScale;
+            const TWO_FINGER_PAN_SCALE = PAN_SCALE * 0.45;
             let lastTap = null;
             let pendingTouchTap = null;
             let gesture = {
@@ -365,8 +366,32 @@
             };
             let touchGesture = {
                 active: false,
-                midpoint: null
+                midpoint: null,
+                pendingDx: 0,
+                pendingDy: 0,
+                emitMidpoint: null,
+                flushRaf: 0
             };
+
+            function flushTouchPan() {
+                touchGesture.flushRaf = 0;
+                const dx = touchGesture.pendingDx;
+                const dy = touchGesture.pendingDy;
+                const mid = touchGesture.emitMidpoint;
+                touchGesture.pendingDx = 0;
+                touchGesture.pendingDy = 0;
+                if (!mid) return;
+                if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
+
+                const pseudo = makePseudoPointer(null, mid.x, mid.y, 'touch');
+                sendScrollAt(pseudo, dx, dy, 'touch');
+                updateCursor(pseudo);
+            }
+
+            function scheduleTouchPanFlush() {
+                if (touchGesture.flushRaf) return;
+                touchGesture.flushRaf = requestAnimationFrame(flushTouchPan);
+            }
 
             // Lock interaction surface to custom logic and suppress browser-native handlers.
             const suppressNativeInteraction = e => {
@@ -432,8 +457,16 @@
                     return;
                 }
 
+                if (touchGesture.flushRaf) {
+                    cancelAnimationFrame(touchGesture.flushRaf);
+                    flushTouchPan();
+                }
+
                 touchGesture.active = false;
                 touchGesture.midpoint = null;
+                touchGesture.pendingDx = 0;
+                touchGesture.pendingDy = 0;
+                touchGesture.emitMidpoint = null;
                 if (!remainingTouches || remainingTouches.length === 0) {
                     gesture.mode = 'none';
                     gesture.midpoint = null;
@@ -531,6 +564,9 @@
                 if (e.touches && e.touches.length >= 2) {
                     touchGesture.active = true;
                     touchGesture.midpoint = touchListMidpoint(e.touches);
+                    touchGesture.pendingDx = 0;
+                    touchGesture.pendingDy = 0;
+                    touchGesture.emitMidpoint = touchGesture.midpoint;
                     pendingTouchTap = null;
                     pointerStarts.forEach((start, pointerId) => {
                         if (start.pointerType === 'touch') {
@@ -556,10 +592,11 @@
                 gesture.mode = 'two-finger-pan';
                 gesture.midpoint = mid;
 
-                if (Math.abs(panDx) > 0.25 || Math.abs(panDy) > 0.25) {
-                    const pseudo = makePseudoPointer(null, mid.x, mid.y, 'touch');
-                    sendScrollAt(pseudo, -panDx * PAN_SCALE, -panDy * PAN_SCALE, 'touch');
-                    updateCursor(pseudo);
+                if (Math.abs(panDx) > 0.4 || Math.abs(panDy) > 0.4) {
+                    touchGesture.pendingDx += panDx * TWO_FINGER_PAN_SCALE;
+                    touchGesture.pendingDy += -panDy * TWO_FINGER_PAN_SCALE;
+                    touchGesture.emitMidpoint = mid;
+                    scheduleTouchPanFlush();
                 }
 
                 preventEvt(e);

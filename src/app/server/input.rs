@@ -99,9 +99,14 @@ pub async fn input_handler(
                 // small touch/pinch deltas are not dropped on each event.
                 //  - vertical up => positive wheel, down => negative
                 //  - horizontal left => positive hwheel, right => negative
+                let wheel_scale = if event.pointer_type.as_deref() == Some("touch") {
+                    0.08
+                } else {
+                    0.12
+                };
                 let mut rem = state.scroll_remainder.lock().unwrap();
-                rem.0 += -dx * 0.12;
-                rem.1 += -dy * 0.12;
+                rem.0 += -dx * wheel_scale;
+                rem.1 += -dy * wheel_scale;
 
                 let wheel_x = rem.0.trunc() as i32;
                 let wheel_y = rem.1.trunc() as i32;
