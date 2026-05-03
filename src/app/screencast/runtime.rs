@@ -50,6 +50,8 @@ pub fn create_mouse_uinput_device() -> uinput::Device {
             uinput::event::controller::Digi::Touch,
         ))
         .unwrap()
+        .event(uinput::event::keyboard::Key::LeftControl)
+        .unwrap()
         .event(uinput::event::relative::Wheel::Vertical)
         .unwrap()
         .event(uinput::event::relative::Wheel::Horizontal)

@@ -1,6 +1,7 @@
 use super::{AppState, InputEvent};
 
 const MAX_PRESSURE: i32 = 4095;
+const ZOOM_WHEEL_SCALE: f64 = 0.12;
 
 fn is_pen_event(event: &InputEvent) -> bool {
     event.pointer_type.as_deref() == Some("pen")
@@ -12,14 +13,6 @@ fn pressure_value(event: &InputEvent) -> i32 {
 
 fn tilt_value(value: Option<f64>) -> i32 {
     value.unwrap_or(0.0).round().clamp(-90.0, 90.0) as i32
-}
-
-fn sync_pen_axes(device: &mut uinput::Device, event: &InputEvent, abs_x: i32, abs_y: i32) {
-    let _ = device.send(uinput::event::absolute::Position::X, abs_x);
-    let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
-    let _ = device.send(uinput::event::absolute::Digi::Pressure, pressure_value(event));
-    let _ = device.send(uinput::event::absolute::Digi::TiltX, tilt_value(event.tilt_x));
-    let _ = device.send(uinput::event::absolute::Digi::TiltY, tilt_value(event.tilt_y));
 }
 
 fn sync_pen_frame(
@@ -96,7 +89,7 @@ pub async fn input_handler(
     };
 
     log::info!(
-        "Received input: type={}, ptr={:?}, pressure={:?}, tilt_x={:?}, tilt_y={:?}, x={}, y={}, btn={:?}, st={:?}, dx={:?}, dy={:?} | mapped to abs_x={}, abs_y={}",
+        "Received input: type={}, ptr={:?}, pressure={:?}, tilt_x={:?}, tilt_y={:?}, x={}, y={}, btn={:?}, st={:?}, dx={:?}, dy={:?}, zoom={:?} | mapped to abs_x={}, abs_y={}",
         event.event_type,
         event.pointer_type,
         event.pressure,
@@ -108,6 +101,7 @@ pub async fn input_handler(
         event.state,
         event.delta_x,
         event.delta_y,
+        event.zoom_delta,
         abs_x,
         abs_y
     );
@@ -207,6 +201,29 @@ pub async fn input_handler(
                 }
 
                 if wheel_x != 0 || wheel_y != 0 {
+                    let _ = device.synchronize();
+                }
+            }
+        }
+        "zoom" => {
+            if let Some(delta) = event.zoom_delta {
+                let wheel_y = {
+                    let mut rem = state.zoom_remainder.lock().unwrap();
+                    *rem += delta * ZOOM_WHEEL_SCALE;
+                    let wheel_y = rem.trunc() as i32;
+                    *rem -= wheel_y as f64;
+                    wheel_y
+                };
+
+                if wheel_y != 0 {
+                    let mut device = state.mouse_device.lock().await;
+                    let _ = device.send(uinput::event::absolute::Position::X, abs_x);
+                    let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
+                    let _ = device.send(uinput::event::keyboard::Key::LeftControl, 1);
+                    let _ = device.synchronize();
+                    let _ = device.send(uinput::event::relative::Wheel::Vertical, wheel_y);
+                    let _ = device.synchronize();
+                    let _ = device.send(uinput::event::keyboard::Key::LeftControl, 0);
                     let _ = device.synchronize();
                 }
             }

@@ -14,7 +14,7 @@
 - [x] **Long Press / Context Click**
 - [x] **Drag Initiation and Drop**
 - [x] **Scroll / Pan** (two-finger pan mode)
-- [~] **Pinch / Zoom** intentionally removed from runtime behavior for iPad Safari stability
+- [x] **Pinch / Zoom** via intentional two-finger mode locking and host zoom mapping
 
 ## 2) Form and Input Controls
 

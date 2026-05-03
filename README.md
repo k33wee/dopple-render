@@ -35,6 +35,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Long press / context click (right click simulation).
 - Drag-and-drop initiation (press-hold on movement threshold + release).
 - Scroll / pan gesture support.
+- Pinch-to-zoom support with intentional two-finger mode locking.
 - Touch-safe selection mode: single-finger touch moves cursor without clicking; selection/activation is double-tap.
 - Double-tap-and-hold touch drag: second tap held down acts as left-button hold + move.
 
@@ -70,7 +71,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Clipboard workflow overlays.
 - Back/forward/reload/tab/search UI layer.
 - Annotation/drawing overlays.
-- Pinch-to-zoom mapping is intentionally disabled for iPad Safari stability.
+- Formal accessibility validation for custom touch behavior and zoom interactions.
 
 ## Quick start
 
@@ -124,7 +125,7 @@ The viewer accepts optional query parameters.
 Example:
 
 ```text
-http://HOST:API_PORT/?port=STREAM_PORT&api=API_PORT&tap_ms=240&tap_move=10&long_press_ms=420&drag_px=12&drag_px_touch=6&drag_px_pen=4&pan_scale=1.9&touch_pan_mode=two_finger
+http://HOST:API_PORT/?port=STREAM_PORT&api=API_PORT&tap_ms=240&tap_move=10&long_press_ms=420&drag_px=12&drag_px_touch=6&drag_px_pen=4&pan_scale=1.9&pinch_scale=1.0&pinch_activation_px=12&touch_pan_mode=two_finger
 ```
 
 Parameters:
@@ -137,9 +138,13 @@ Parameters:
 - `drag_px_touch` (px): touch-specific drag threshold.
 - `drag_px_pen` (px): pen-specific drag threshold.
 - `pan_scale` (float): pan sensitivity.
+- `pinch_scale` (float): pinch sensitivity before backend zoom mapping.
+- `pinch_activation_px` (px): minimum two-finger distance change needed before the gesture locks into zoom mode.
 - `touch_pan_mode`:
   - `two_finger` (default): single-touch prioritizes cursor move + double-tap selection, two-finger handles pan.
   - `single_finger`: one-finger pan behavior.
+
+Pinch zoom is implemented as a deliberate two-finger mode lock: once the gesture clearly trends toward distance change, the viewer maps it to host zoom with a Ctrl+wheel chord centered on the pinch midpoint.
 
 ### Profile defaults
 
@@ -153,6 +158,8 @@ Precision:
 - `drag_px_touch=5`
 - `drag_px_pen=3`
 - `pan_scale=1.25`
+- `pinch_scale=0.85`
+- `pinch_activation_px=10`
 - `touch_pan_mode=two_finger`
 
 Balanced:
@@ -165,6 +172,8 @@ Balanced:
 - `drag_px_touch=6`
 - `drag_px_pen=4`
 - `pan_scale=1.7`
+- `pinch_scale=1.0`
+- `pinch_activation_px=12`
 - `touch_pan_mode=two_finger`
 
 Fast:
@@ -177,6 +186,8 @@ Fast:
 - `drag_px_touch=8`
 - `drag_px_pen=5`
 - `pan_scale=2.15`
+- `pinch_scale=1.2`
+- `pinch_activation_px=14`
 - `touch_pan_mode=two_finger`
 
 ## Refactored Rust module layout

@@ -123,6 +123,8 @@
             dragStartMovePxTouch: readNumberParam('drag_px_touch', 6, 2, 90),
             dragStartMovePxPen: readNumberParam('drag_px_pen', 4, 1, 90),
             panScale: readNumberParam('pan_scale', 1.7, 0.2, 5.0),
+            pinchScale: readNumberParam('pinch_scale', 1.0, 0.15, 4.0),
+            pinchActivationPx: readNumberParam('pinch_activation_px', 12, 4, 72),
             touchPanMode: (urlParams.get('touch_pan_mode') || 'two_finger').toLowerCase()
         };
         if (autoPort) {
@@ -257,6 +259,26 @@
                 return true;
             }
 
+            function sendZoomAt(e, delta, kind) {
+                const mapped = mapClientToRelative(e.clientX, e.clientY);
+                if (!mapped) return false;
+                postInput({
+                    event_type: 'zoom',
+                    x: mapped.x,
+                    y: mapped.y,
+                    pointer_type: kind || getPointerKind(e),
+                    pressure: typeof e.pressure === 'number' ? e.pressure : null,
+                    tilt_x: typeof e.tiltX === 'number' ? e.tiltX : null,
+                    tilt_y: typeof e.tiltY === 'number' ? e.tiltY : null,
+                    button: null,
+                    state: null,
+                    delta_x: null,
+                    delta_y: null,
+                    zoom_delta: delta
+                });
+                return true;
+            }
+
             function updateCursor(e, mapped) {
                 const info = mapped || mapClientToRelative(e.clientX, e.clientY);
                 if (!info) {
@@ -340,6 +362,13 @@
                 };
             }
 
+            function touchListDistance(touches) {
+                if (!touches || touches.length < 2) return 0;
+                const a = touches[0];
+                const b = touches[1];
+                return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+            }
+
             function preventEvt(e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -358,6 +387,9 @@
             const DRAG_START_MOVE_PX_PEN = interactionTuning.dragStartMovePxPen;
             const PAN_SCALE = interactionTuning.panScale;
             const TWO_FINGER_PAN_SCALE = PAN_SCALE * 0.45;
+            const PINCH_SCALE = interactionTuning.pinchScale;
+            const PINCH_ACTIVATION_PX = interactionTuning.pinchActivationPx;
+            const TWO_FINGER_MODE_LOCK_RATIO = 1.15;
             let lastTap = null;
             let pendingTouchTap = null;
             let gesture = {
@@ -366,31 +398,44 @@
             };
             let touchGesture = {
                 active: false,
+                mode: 'none',
                 midpoint: null,
+                startMidpoint: null,
+                distance: 0,
+                startDistance: 0,
                 pendingDx: 0,
                 pendingDy: 0,
+                pendingZoom: 0,
                 emitMidpoint: null,
                 flushRaf: 0
             };
 
-            function flushTouchPan() {
+            function flushTouchGesture() {
                 touchGesture.flushRaf = 0;
                 const dx = touchGesture.pendingDx;
                 const dy = touchGesture.pendingDy;
+                const zoom = touchGesture.pendingZoom;
                 const mid = touchGesture.emitMidpoint;
                 touchGesture.pendingDx = 0;
                 touchGesture.pendingDy = 0;
+                touchGesture.pendingZoom = 0;
                 if (!mid) return;
-                if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
 
                 const pseudo = makePseudoPointer(null, mid.x, mid.y, 'touch');
-                sendScrollAt(pseudo, dx, dy, 'touch');
+                if (touchGesture.mode === 'pinch-zoom') {
+                    if (Math.abs(zoom) >= 0.01) {
+                        sendZoomAt(pseudo, zoom, 'touch');
+                    }
+                } else {
+                    if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
+                    sendScrollAt(pseudo, dx, dy, 'touch');
+                }
                 updateCursor(pseudo);
             }
 
-            function scheduleTouchPanFlush() {
+            function scheduleTouchGestureFlush() {
                 if (touchGesture.flushRaf) return;
-                touchGesture.flushRaf = requestAnimationFrame(flushTouchPan);
+                touchGesture.flushRaf = requestAnimationFrame(flushTouchGesture);
             }
 
             // Lock interaction surface to custom logic and suppress browser-native handlers.
@@ -453,19 +498,28 @@
             function finishTouchGesture(remainingTouches) {
                 if (remainingTouches && remainingTouches.length >= 2) {
                     touchGesture.active = true;
+                    touchGesture.mode = 'undecided';
                     touchGesture.midpoint = touchListMidpoint(remainingTouches);
+                    touchGesture.startMidpoint = touchGesture.midpoint;
+                    touchGesture.distance = touchListDistance(remainingTouches);
+                    touchGesture.startDistance = touchGesture.distance;
                     return;
                 }
 
                 if (touchGesture.flushRaf) {
                     cancelAnimationFrame(touchGesture.flushRaf);
-                    flushTouchPan();
+                    flushTouchGesture();
                 }
 
                 touchGesture.active = false;
+                touchGesture.mode = 'none';
                 touchGesture.midpoint = null;
+                touchGesture.startMidpoint = null;
+                touchGesture.distance = 0;
+                touchGesture.startDistance = 0;
                 touchGesture.pendingDx = 0;
                 touchGesture.pendingDy = 0;
+                touchGesture.pendingZoom = 0;
                 touchGesture.emitMidpoint = null;
                 if (!remainingTouches || remainingTouches.length === 0) {
                     gesture.mode = 'none';
@@ -563,9 +617,14 @@
             streamImg.addEventListener('touchstart', e => {
                 if (e.touches && e.touches.length >= 2) {
                     touchGesture.active = true;
+                    touchGesture.mode = 'undecided';
                     touchGesture.midpoint = touchListMidpoint(e.touches);
+                    touchGesture.startMidpoint = touchGesture.midpoint;
+                    touchGesture.distance = touchListDistance(e.touches);
+                    touchGesture.startDistance = touchGesture.distance;
                     touchGesture.pendingDx = 0;
                     touchGesture.pendingDy = 0;
+                    touchGesture.pendingZoom = 0;
                     touchGesture.emitMidpoint = touchGesture.midpoint;
                     pendingTouchTap = null;
                     pointerStarts.forEach((start, pointerId) => {
@@ -581,22 +640,57 @@
                 if (!e.touches || e.touches.length < 2) return;
 
                 const mid = touchListMidpoint(e.touches);
-                if (!mid) return;
+                const dist = touchListDistance(e.touches);
+                if (!mid || !dist) return;
 
                 const prevMid = touchGesture.midpoint || mid;
+                const prevDist = touchGesture.distance || dist;
                 const panDx = mid.x - prevMid.x;
                 const panDy = mid.y - prevMid.y;
+                const pinchDelta = dist - prevDist;
 
                 touchGesture.active = true;
                 touchGesture.midpoint = mid;
-                gesture.mode = 'two-finger-pan';
                 gesture.midpoint = mid;
+                touchGesture.distance = dist;
 
-                if (Math.abs(panDx) > 0.4 || Math.abs(panDy) > 0.4) {
+                if (touchGesture.mode === 'undecided') {
+                    const startMid = touchGesture.startMidpoint || mid;
+                    const totalPan = Math.hypot(mid.x - startMid.x, mid.y - startMid.y);
+                    const totalPinch = Math.abs(dist - (touchGesture.startDistance || dist));
+
+                    if (
+                        totalPinch >= PINCH_ACTIVATION_PX
+                        && totalPinch > totalPan * TWO_FINGER_MODE_LOCK_RATIO
+                    ) {
+                        touchGesture.mode = 'pinch-zoom';
+                        gesture.mode = 'pinch-zoom';
+                        touchGesture.pendingDx = 0;
+                        touchGesture.pendingDy = 0;
+                    } else if (
+                        totalPan >= 1.2
+                        && totalPan > totalPinch * TWO_FINGER_MODE_LOCK_RATIO
+                    ) {
+                        touchGesture.mode = 'two-finger-pan';
+                        gesture.mode = 'two-finger-pan';
+                        touchGesture.pendingZoom = 0;
+                    } else {
+                        preventEvt(e);
+                        return;
+                    }
+                }
+
+                if (touchGesture.mode === 'pinch-zoom') {
+                    if (Math.abs(pinchDelta) > 0.15) {
+                        touchGesture.pendingZoom += pinchDelta * PINCH_SCALE;
+                        touchGesture.emitMidpoint = mid;
+                        scheduleTouchGestureFlush();
+                    }
+                } else if (Math.abs(panDx) > 0.4 || Math.abs(panDy) > 0.4) {
                     touchGesture.pendingDx += panDx * TWO_FINGER_PAN_SCALE;
                     touchGesture.pendingDy += -panDy * TWO_FINGER_PAN_SCALE;
                     touchGesture.emitMidpoint = mid;
-                    scheduleTouchPanFlush();
+                    scheduleTouchGestureFlush();
                 }
 
                 preventEvt(e);

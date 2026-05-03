@@ -131,7 +131,7 @@ Expected:
 - Drop occurs correctly on release.
 - No random release or stuck drag state.
 
-## 4.4 Pan gestures
+## 4.4 Pan and zoom gestures
 
 ### TC-08: Canvas pan
 Steps:
@@ -152,7 +152,18 @@ Expected:
 - Horizontal direction feels correct.
 - Scroll amount is controlled and not overly aggressive.
 
-### TC-10: Pan / pointer conflict resilience
+### TC-10: Pinch zoom mode lock
+Steps:
+1. Perform slow pinch-out and pinch-in gestures centered over the canvas.
+2. Repeat with small, medium, and large span changes.
+3. Verify that deliberate pinch motion causes zoom instead of pan.
+
+Expected:
+- The gesture reliably locks into zoom once distance change is clearly dominant.
+- Zoom direction feels correct.
+- Accidental zoom does not happen during ordinary two-finger pan.
+
+### TC-11: Pan / pointer conflict resilience
 Steps:
 1. Alternate quickly between draw, pan, touch move, and double-tap selection.
 2. Repeat for ~1 minute.
@@ -163,7 +174,7 @@ Expected:
 
 ## 4.5 Pressure handling and visual feedback
 
-### TC-11: Pressure-sensitive cursor feedback
+### TC-12: Pressure-sensitive cursor feedback
 Steps:
 1. Press lightly vs firmly with Pencil.
 2. Observe viewer cursor feedback behavior.
@@ -172,7 +183,7 @@ Expected:
 - Pressure changes reflected by cursor feedback if enabled.
 - Strong press should produce visibly different feedback from light press.
 
-### TC-12: Pressure effect in drawing
+### TC-13: Pressure effect in drawing
 Steps:
 1. Select an Excalidraw tool or host drawing tool configuration that visibly reacts to pressure.
 2. Draw very light strokes, then medium strokes, then hard strokes.
@@ -184,7 +195,7 @@ Expected:
 
 ## 4.6 Browser interference suppression
 
-### TC-13: No unwanted text/image selection
+### TC-14: No unwanted text/image selection
 Steps:
 1. Do many drag gestures on canvas and near UI.
 2. Attempt rapid interactions.
@@ -193,7 +204,7 @@ Expected:
 - No Safari text-selection handles appear.
 - No image drag ghost or accidental browser dragstart.
 
-### TC-14: Context menu suppression correctness
+### TC-15: Context menu suppression correctness
 Steps:
 1. Long press near non-control areas.
 2. Try edge gestures cautiously.
@@ -204,17 +215,17 @@ Expected:
 
 ## 4.7 Session reliability
 
-### TC-15: 10-minute continuous use
+### TC-16: 10-minute continuous use
 Steps:
 1. Use Excalidraw continuously for 10 minutes.
-2. Include draw, drag, pan, double-tap selection, and tool switching.
+2. Include draw, drag, pan, pinch zoom, double-tap selection, and tool switching.
 
 Expected:
 - No progressive lag buildup.
 - No frozen controls.
 - No disconnection under stable network.
 
-### TC-16: Reconnect behavior
+### TC-17: Reconnect behavior
 Steps:
 1. Close and reopen Safari tab.
 2. Resume session using same URL.
@@ -238,7 +249,6 @@ Excalidraw does not exercise every web form control deeply. If needed, also vali
 
 These should not be treated as failures during current testing:
 
-- pinch-to-zoom gesture behavior
 - Apple Pencil hover
 - Apple Pencil hardware double-tap button integration
 

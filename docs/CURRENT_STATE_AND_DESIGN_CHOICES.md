@@ -52,6 +52,7 @@ Primary target workflow:
 - double-tap selection/activation
 - double-tap-and-hold drag
 - two-finger pan/scroll
+- two-finger pinch-to-zoom with intentional mode locking
 
 ### 2.4 Form and browser control support
 
@@ -67,6 +68,7 @@ Primary target workflow:
 - profile presets: Precision, Balanced, Fast
 - query-parameter gesture tuning
 - automatic QR/URL regeneration when profile changes
+- pinch sensitivity and activation threshold tuning
 
 ### 2.6 Apple Pencil host-side injection
 
@@ -115,18 +117,20 @@ Current decision:
 - finger double-tap-hold = left-button hold + drag
 - finger long press = right click
 
-### 3.2 Pinch zoom disabled
+### 3.2 Pinch zoom is intentional and mode-locked
 
-Pinch-to-zoom is intentionally disabled in the current runtime.
+Pinch-to-zoom is supported again, but not as a loose always-on interpretation of every two-finger gesture.
 
 Reason:
-- Safari/iPad gesture behavior was unreliable in this remote-control model
-- pinch conflicted with stability and predictability goals
-- two-finger pan/scroll produced better practical results
+- Safari/iPad gesture behavior was previously unreliable in this remote-control model
+- loose pinch detection conflicted with stable two-finger pan/scroll
+- deliberate mode locking reduces accidental zoom while preserving intentional zoom
 
 Current decision:
-- keep two-finger pan/scroll
-- do not advertise runtime pinch zoom as supported today
+- two-finger gestures start in an undecided state
+- if midpoint movement dominates, the gesture locks into pan/scroll
+- if finger-distance change dominates, the gesture locks into pinch zoom
+- pinch zoom is mapped to host zoom using a Ctrl+wheel chord centered on the pinch midpoint
 
 ### 3.3 Browser suppression is aggressive on purpose
 
@@ -171,7 +175,6 @@ Important notes:
 
 ### 5.1 Not currently implemented
 
-- pinch-to-zoom runtime behavior
 - back/forward/reload/find-in-page browser UI layer
 - annotation overlay layer
 - clipboard workflow overlays
@@ -219,7 +222,6 @@ Current dedicated docs:
 
 ## 8) Recommended next priorities
 
-1. Decide whether pinch-to-zoom should return at all
-2. If it returns, implement it as a deliberately separate mode, not as an always-on gesture
-3. Add a proper pressure-validation test case against a host app/tool that visibly uses pressure
-4. Document any required COSMIC tablet mapping setup more prominently in user docs if more machines need it
+1. Tune pinch sensitivity on real iPad hardware across the Precision/Balanced/Fast profiles
+2. Add a proper pressure-validation test case against a host app/tool that visibly uses pressure
+3. Document any required COSMIC tablet mapping setup more prominently in user docs if more machines need it

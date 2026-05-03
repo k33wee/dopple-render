@@ -112,6 +112,7 @@ pub async fn request_screencast(restore_token: Option<String>) -> MirrorResult {
                 active_geometry,
                 screen_size,
                 scroll_remainder: std::sync::Arc::new(std::sync::Mutex::new((0.0, 0.0))),
+                zoom_remainder: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
             };
 
             let (api_shutdown_tx, api_shutdown_rx) = std::sync::mpsc::channel();
