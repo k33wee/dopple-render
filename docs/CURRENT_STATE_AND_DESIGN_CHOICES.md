@@ -1,0 +1,225 @@
+# Dopple Render: Current State and Design Choices
+
+This document is the canonical snapshot of what Dopple Render currently does, which interaction choices were made, and which limitations are intentional.
+
+## 1) Product summary
+
+Dopple Render is a COSMIC applet for:
+
+- sharing a Wayland screen or window over LAN
+- viewing that stream in a browser
+- remotely controlling the host from mouse, touch, and Apple Pencil input
+
+Primary target workflow:
+
+- host machine running COSMIC/Wayland
+- remote client using Safari on iPad Air 4 with Apple Pencil 2
+- remote testing focused on Excalidraw and browser-based interaction
+
+## 2) Implemented features
+
+### 2.1 Streaming and transport
+
+- PipeWire screencast portal capture
+- GStreamer MJPEG streaming pipeline
+- local raw video proxy
+- Axum-based control server for remote input events
+- browser viewer page served by the app
+- generated share URL and QR code in the applet popup
+
+### 2.2 Remote pointer and button control
+
+- absolute coordinate mapping from browser viewport into host coordinates
+- left, middle, and right click injection
+- window-aware mapping for focused-window sharing
+- mouse/touch scroll injection through virtual wheel events
+
+### 2.3 Touch and Apple Pencil interaction model
+
+#### Pencil
+- pencil movement
+- pencil tap/click
+- pencil double tap/double click
+- pencil long press/right click
+- pencil drag
+- pressure capture and backend forwarding
+- tilt capture and backend forwarding
+- visual cursor feedback that reacts to pressure and tilt
+
+#### Finger touch
+- single-finger move without click
+- single-finger long press for right click
+- double-tap selection/activation
+- double-tap-and-hold drag
+- two-finger pan/scroll
+
+### 2.4 Form and browser control support
+
+- checkboxes
+- radio buttons
+- select dropdowns
+- sliders/range inputs
+- date/time inputs
+- file input activation
+
+### 2.5 Interaction tuning
+
+- profile presets: Precision, Balanced, Fast
+- query-parameter gesture tuning
+- automatic QR/URL regeneration when profile changes
+
+### 2.6 Apple Pencil host-side injection
+
+Current implementation uses two virtual uinput devices:
+
+- `dopple-render-virtual-mouse`
+  - used for mouse + touch style pointer/button/scroll behavior
+- `dopple-render-virtual-pen`
+  - used for stylus-style pen events
+  - exposes pressure and tilt axes
+
+The pen device is configured with:
+
+- `BTN_TOOL_PEN`
+- `BTN_TOOL_RUBBER`
+- `BTN_TOUCH`
+- `BTN_STYLUS`
+- `BTN_STYLUS2`
+- `ABS_X`
+- `ABS_Y`
+- `ABS_PRESSURE`
+- `ABS_TILT_X`
+- `ABS_TILT_Y`
+- `INPUT_PROP_DIRECT`
+
+It also uses:
+
+- non-zero X/Y axis resolution via `UI_ABS_SETUP`
+- a post-create settle delay
+- an initial pen proximity warm-up sequence
+
+## 3) Current interaction decisions
+
+These are intentional behavior choices, not bugs.
+
+### 3.1 Touch safety over accidental activation
+
+For finger input, single tap does not click.
+
+Reason:
+- on iPad Safari, single-finger touch was too likely to cause accidental selection or activation during navigation
+
+Current decision:
+- finger move = move cursor only
+- finger double tap = activate/click
+- finger double-tap-hold = left-button hold + drag
+- finger long press = right click
+
+### 3.2 Pinch zoom disabled
+
+Pinch-to-zoom is intentionally disabled in the current runtime.
+
+Reason:
+- Safari/iPad gesture behavior was unreliable in this remote-control model
+- pinch conflicted with stability and predictability goals
+- two-finger pan/scroll produced better practical results
+
+Current decision:
+- keep two-finger pan/scroll
+- do not advertise runtime pinch zoom as supported today
+
+### 3.3 Browser suppression is aggressive on purpose
+
+The viewer suppresses many browser-native interactions.
+
+Reason:
+- native selection, drag ghosts, context menus, and gesture handling interfered with remote desktop control
+
+Current decision:
+- prioritize remote-control semantics over native browser behavior inside the viewer surface
+
+### 3.4 Profiles are tuned for iPad Safari use
+
+The three profile presets are not abstract presets; they are tuned specifically around observed iPad touch and Pencil behavior.
+
+## 4) COSMIC-specific requirement for pen mapping
+
+For the virtual pen to behave correctly in COSMIC, it may require explicit output mapping.
+
+Current local configuration file:
+
+- `~/.config/cosmic/com.system76.CosmicComp/v1/input_devices`
+
+Current mapping used on this machine:
+
+```text
+{
+ "dopple-render-virtual-pen": (
+    state: Enabled,
+    map_to_output: Some("DP-2")
+  )
+}
+```
+
+Important notes:
+
+- the output name must match COSMIC’s real output head name
+- `cosmic-randr list` is the preferred way to discover that name
+- after changing the mapping, the app/mirroring session should be restarted so the virtual pen device is recreated cleanly
+
+## 5) Known limitations and deferred features
+
+### 5.1 Not currently implemented
+
+- pinch-to-zoom runtime behavior
+- back/forward/reload/find-in-page browser UI layer
+- annotation overlay layer
+- clipboard workflow overlays
+- accessibility audit and formal validation pass
+
+### 5.2 Platform limits
+
+- iPad Air 4 does not support Apple Pencil hover
+- Safari does not expose Apple Pencil hardware double-tap button actions
+- iPadOS edge/system gestures cannot be fully disabled by a webpage
+
+## 6) Current testing posture
+
+Primary real-device testing target:
+
+- iPad Air 4
+- Apple Pencil 2
+- Safari
+- Excalidraw
+
+Current dedicated docs:
+
+- `apple-pencil-ipad-safari-feature-checklist.md`
+- `docs/IPAD_EXCALIDRAW_FEATURE_TEST_PLAN.md`
+
+## 7) Important implementation files
+
+### Viewer and browser interaction
+- `viewer.html`
+
+### Backend input model and injection
+- `src/app/server/input.rs`
+- `src/app/server/state.rs`
+- `src/app/screencast/runtime.rs`
+
+### Applet UI and profile generation
+- `src/app/ui/model.rs`
+- `src/app/ui/share.rs`
+- `src/app/ui/popup.rs`
+- `src/app/ui/update.rs`
+- `src/app/ui/application.rs`
+
+### Window and screen geometry tracking
+- `src/app/window_watcher/`
+
+## 8) Recommended next priorities
+
+1. Decide whether pinch-to-zoom should return at all
+2. If it returns, implement it as a deliberately separate mode, not as an always-on gesture
+3. Add a proper pressure-validation test case against a host app/tool that visibly uses pressure
+4. Document any required COSMIC tablet mapping setup more prominently in user docs if more machines need it

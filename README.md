@@ -6,6 +6,10 @@ Dopple Render is a COSMIC applet for LAN screen mirroring and remote browser-bas
 - Open the generated URL or scan the QR code from any device on your network.
 - Control the shared screen with mouse, touch, or Apple Pencil.
 
+For the authoritative snapshot of implemented features, interaction decisions, and current limitations, see:
+
+- `docs/CURRENT_STATE_AND_DESIGN_CHOICES.md`
+
 ## What is currently implemented
 
 ### Core streaming

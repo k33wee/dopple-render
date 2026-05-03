@@ -38,7 +38,7 @@ Repeat core tests with all 3 profiles:
 Record differences in:
 - Responsiveness
 - Accidental drag/click
-- Pan/zoom comfort
+- Pan comfort
 - Precision for small UI targets
 
 ## 3) Pass/Fail Rating Scale
@@ -131,7 +131,7 @@ Expected:
 - Drop occurs correctly on release.
 - No random release or stuck drag state.
 
-## 4.4 Pan and zoom gestures
+## 4.4 Pan gestures
 
 ### TC-08: Canvas pan
 Steps:
@@ -142,19 +142,19 @@ Expected:
 - Pan direction and speed are predictable.
 - No browser-native page scroll interference.
 
-### TC-09: Pinch zoom
+### TC-09: Two-finger pan smoothness
 Steps:
-1. Pinch in/out repeatedly at center and near edges.
-2. Perform slow and fast pinch gestures.
+1. Perform repeated two-finger pans at slow, medium, and fast speed.
+2. Test horizontal and vertical movement separately.
 
 Expected:
-- Zoom level changes consistently.
-- No abrupt jumps.
-- Minimal accidental pan while pinching.
+- Panning remains smooth and predictable.
+- Horizontal direction feels correct.
+- Scroll amount is controlled and not overly aggressive.
 
-### TC-10: Pan/zoom conflict resilience
+### TC-10: Pan / pointer conflict resilience
 Steps:
-1. Alternate quickly between draw, pan, and pinch.
+1. Alternate quickly between draw, pan, touch move, and double-tap selection.
 2. Repeat for ~1 minute.
 
 Expected:
@@ -172,12 +172,14 @@ Expected:
 - Pressure changes reflected by cursor feedback if enabled.
 - Strong press should produce visibly different feedback from light press.
 
-### TC-12: Pressure stability under motion
+### TC-12: Pressure effect in drawing
 Steps:
-1. Draw/move with variable pressure continuously.
-2. Repeat with fast strokes.
+1. Select an Excalidraw tool or host drawing tool configuration that visibly reacts to pressure.
+2. Draw very light strokes, then medium strokes, then hard strokes.
+3. Repeat with slow and fast movement.
 
 Expected:
+- Stroke output should visibly differ with pressure if the selected tool supports it.
 - No severe flicker or erratic pressure interpretation.
 
 ## 4.6 Browser interference suppression
@@ -205,7 +207,7 @@ Expected:
 ### TC-15: 10-minute continuous use
 Steps:
 1. Use Excalidraw continuously for 10 minutes.
-2. Include draw, drag, pan, pinch, and tool switching.
+2. Include draw, drag, pan, double-tap selection, and tool switching.
 
 Expected:
 - No progressive lag buildup.
@@ -232,7 +234,15 @@ Excalidraw does not exercise every web form control deeply. If needed, also vali
 - Date/time input
 - File input activation
 
-## 6) Bug Report Template
+## 6) Explicitly out of scope for current runtime
+
+These should not be treated as failures during current testing:
+
+- pinch-to-zoom gesture behavior
+- Apple Pencil hover
+- Apple Pencil hardware double-tap button integration
+
+## 7) Bug Report Template
 
 Use this template per issue:
 
@@ -247,7 +257,7 @@ Use this template per issue:
 - Severity: Low / Medium / High / Critical
 - Notes (network quality, host load, etc.):
 
-## 7) Final Feedback Summary Template
+## 8) Final Feedback Summary Template
 
 After running all tests, summarize:
 
