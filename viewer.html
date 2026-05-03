@@ -123,7 +123,6 @@
             dragStartMovePxTouch: readNumberParam('drag_px_touch', 6, 2, 90),
             dragStartMovePxPen: readNumberParam('drag_px_pen', 4, 1, 90),
             panScale: readNumberParam('pan_scale', 1.7, 0.2, 5.0),
-            pinchScale: readNumberParam('pinch_scale', 1.45, 0.2, 6.0),
             touchPanMode: (urlParams.get('touch_pan_mode') || 'two_finger').toLowerCase()
         };
         if (autoPort) {
@@ -322,10 +321,6 @@
                 };
             }
 
-            function pinchDistance(a, b) {
-                return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-            }
-
             function makePseudoPointer(base, clientX, clientY, pointerType) {
                 return {
                     clientX,
@@ -352,11 +347,10 @@
             const DRAG_START_MOVE_PX_TOUCH = interactionTuning.dragStartMovePxTouch;
             const DRAG_START_MOVE_PX_PEN = interactionTuning.dragStartMovePxPen;
             const PAN_SCALE = interactionTuning.panScale;
-            const PINCH_SCALE = interactionTuning.pinchScale;
             let lastTap = null;
+            let pendingTouchTap = null;
             let gesture = {
                 mode: 'none',
-                pinchDistance: 0,
                 midpoint: null
             };
 
@@ -415,11 +409,12 @@
 
             function maybeStartGestureMode() {
                 const touches = [...activePointers.values()].filter(p => p.pointerType === 'touch');
-                if (touches.length >= 2) {
+                if (
+                    touches.length >= 2
+                ) {
+                    gesture.mode = 'two-finger-pan';
                     const a = touches[0];
                     const b = touches[1];
-                    gesture.mode = 'pinch-pan';
-                    gesture.pinchDistance = pinchDistance(a, b);
                     gesture.midpoint = midpoint(a, b);
                 } else if (
                     touches.length === 1
@@ -429,7 +424,6 @@
                     gesture.mode = 'touch-pan';
                 } else if (touches.length === 0) {
                     gesture.mode = 'none';
-                    gesture.pinchDistance = 0;
                     gesture.midpoint = null;
                 }
             }
@@ -457,6 +451,7 @@
                     t: Date.now(),
                     dragging: false,
                     dragDownSent: false,
+                    doubleTapHoldActive: false,
                     contextFired: false,
                     ended: false,
                     longPressTimer: null,
@@ -472,7 +467,30 @@
 
                 const mapped = sendMotion(e);
                 updateCursor(e, mapped);
-                beginLongPressTimer(e);
+                if (e.pointerType !== 'touch') {
+                    beginLongPressTimer(e);
+                }
+
+                // Touch-specific: selection/click is double-tap only.
+                // Second tap in same region becomes a pressed left button,
+                // and holding/moving it performs drag.
+                if (e.pointerType === 'touch') {
+                    const now = Date.now();
+                    if (
+                        pendingTouchTap
+                        && (now - pendingTouchTap.t) <= DOUBLE_TAP_MAX_DELAY_MS
+                        && distance({ x: e.clientX, y: e.clientY }, pendingTouchTap) <= DOUBLE_TAP_MAX_DIST_PX
+                    ) {
+                        const start = pointerStarts.get(e.pointerId);
+                        if (start) {
+                            start.dragging = true;
+                            start.doubleTapHoldActive = sendButtonAt(e, 0, 1);
+                            start.dragDownSent = start.doubleTapHoldActive;
+                        }
+                        pendingTouchTap = null;
+                    }
+                }
+
                 maybeStartGestureMode();
                 preventEvt(e);
             });
@@ -506,7 +524,7 @@
 
                 maybeStartGestureMode();
 
-                if (gesture.mode === 'pinch-pan') {
+                if (gesture.mode === 'two-finger-pan') {
                     const touches = [...activePointers.values()].filter(p => p.pointerType === 'touch');
                     if (touches.length >= 2) {
                         const a = touches[0];
@@ -520,19 +538,6 @@
                             const pseudo = makePseudoPointer(e, mid.x, mid.y, 'touch');
                             sendScrollAt(pseudo, -panDx * PAN_SCALE, -panDy * PAN_SCALE, 'touch');
                         }
-
-                        const d = pinchDistance(a, b);
-                        if (gesture.pinchDistance > 0) {
-                            const dd = d - gesture.pinchDistance;
-                            if (Math.abs(dd) > 1.4) {
-                                const pseudo = makePseudoPointer(e, mid.x, mid.y, 'touch');
-                                // Pinch out -> zoom in (Ctrl + Wheel Up), pinch in -> zoom out.
-                                const zoomDy = dd > 0 ? -Math.abs(dd) * PINCH_SCALE : Math.abs(dd) * PINCH_SCALE;
-                                sendScrollAt(pseudo, 0, zoomDy, 'touch');
-                            }
-                        }
-
-                        gesture.pinchDistance = d;
                         gesture.midpoint = mid;
                         updateCursor(makePseudoPointer(e, mid.x, mid.y, 'touch'));
                     }
@@ -558,8 +563,16 @@
                         clearLongPressTimer(e.pointerId);
                     }
 
-                    const dragThreshold = dragThresholdForPointerType(start.pointerType || e.pointerType);
-                    if (!start.dragging && moved >= dragThreshold) {
+                    const pointerType = start.pointerType || e.pointerType;
+                    const dragThreshold = dragThresholdForPointerType(pointerType);
+
+                    // For touch, only allow drag when double-tap hold has armed left button.
+                    if (pointerType === 'touch') {
+                        if (!start.dragging && moved >= dragThreshold && start.doubleTapHoldActive) {
+                            start.dragging = true;
+                            start.dragDownSent = true;
+                        }
+                    } else if (!start.dragging && moved >= dragThreshold) {
                         start.dragging = true;
                         start.dragDownSent = sendButtonAt(e, 0, 1);
                     }
@@ -586,6 +599,19 @@
                     if (start.dragging && start.dragDownSent) {
                         sendButtonAt(e, 0, 0);
                     } else if (!start.contextFired && dt <= TAP_MAX_DURATION_MS && moved <= TAP_MAX_MOVE_PX) {
+                        if ((start.pointerType || getPointerKind(e)) === 'touch') {
+                            // Touch: first tap only arms a potential double-tap; no single-tap click.
+                            pendingTouchTap = {
+                                t: Date.now(),
+                                x: e.clientX,
+                                y: e.clientY
+                            };
+                            setTimeout(() => {
+                                if (pendingTouchTap && (Date.now() - pendingTouchTap.t) > DOUBLE_TAP_MAX_DELAY_MS) {
+                                    pendingTouchTap = null;
+                                }
+                            }, DOUBLE_TAP_MAX_DELAY_MS + 10);
+                        } else {
                         const nowTap = {
                             t: Date.now(),
                             x: e.clientX,
@@ -604,6 +630,7 @@
                         } else {
                             sendClickFromPointerEvent(e, 0);
                             lastTap = nowTap;
+                        }
                         }
                     }
                 }

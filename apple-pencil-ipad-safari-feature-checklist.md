@@ -13,8 +13,8 @@
 - [x] **Double Tap / Double Click**
 - [x] **Long Press / Context Click**
 - [x] **Drag Initiation and Drop**
-- [x] **Scroll / Pan**
-- [x] **Pinch / Zoom** (multi-touch; not Pencil-only)
+- [x] **Scroll / Pan** (two-finger pan mode)
+- [~] **Pinch / Zoom** intentionally removed from runtime behavior for iPad Safari stability
 
 ## 2) Form and Input Controls
 

@@ -27,15 +27,15 @@ impl InteractionTuningProfile {
         match self {
             // Slower + tighter gesture thresholds for deliberate control.
             InteractionTuningProfile::Precision => {
-                "tap_ms=220&tap_move=9&double_tap_ms=260&double_tap_move=18&long_press_ms=420&drag_px=11&drag_px_touch=5&drag_px_pen=3&pan_scale=1.25&pinch_scale=1.2&touch_pan_mode=two_finger"
+                "tap_ms=220&tap_move=9&double_tap_ms=260&double_tap_move=18&long_press_ms=420&drag_px=11&drag_px_touch=5&drag_px_pen=3&pan_scale=1.25&touch_pan_mode=two_finger"
             }
             // Default mixed profile for iPad Pencil + touch.
             InteractionTuningProfile::Balanced => {
-                "tap_ms=250&tap_move=12&double_tap_ms=300&double_tap_move=24&long_press_ms=450&drag_px=14&drag_px_touch=6&drag_px_pen=4&pan_scale=1.7&pinch_scale=1.45&touch_pan_mode=two_finger"
+                "tap_ms=250&tap_move=12&double_tap_ms=300&double_tap_move=24&long_press_ms=450&drag_px=14&drag_px_touch=6&drag_px_pen=4&pan_scale=1.7&touch_pan_mode=two_finger"
             }
-            // Quicker interactions + higher pan/zoom sensitivity.
+            // Quicker interactions + higher pan sensitivity.
             InteractionTuningProfile::Fast => {
-                "tap_ms=300&tap_move=16&double_tap_ms=360&double_tap_move=32&long_press_ms=520&drag_px=18&drag_px_touch=8&drag_px_pen=5&pan_scale=2.15&pinch_scale=1.85&touch_pan_mode=two_finger"
+                "tap_ms=300&tap_move=16&double_tap_ms=360&double_tap_move=32&long_press_ms=520&drag_px=18&drag_px_touch=8&drag_px_pen=5&pan_scale=2.15&touch_pan_mode=two_finger"
             }
         }
     }

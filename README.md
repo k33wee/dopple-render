@@ -31,7 +31,8 @@ Dopple Render is a COSMIC applet for LAN screen mirroring and remote browser-bas
 - Long press / context click (right click simulation).
 - Drag-and-drop initiation (press-hold on movement threshold + release).
 - Scroll / pan gesture support.
-- Pinch/zoom-style gesture mapping (touch multi-pointer path).
+- Touch-safe selection mode: single-finger touch moves cursor without clicking; selection/activation is double-tap.
+- Double-tap-and-hold touch drag: second tap held down acts as left-button hold + move.
 
 #### Form and input controls
 - Check/uncheck checkboxes.
@@ -62,10 +63,10 @@ Dopple Render is a COSMIC applet for LAN screen mirroring and remote browser-bas
 
 ## Not fully implemented yet (known gaps)
 - Full accessibility validation (VoiceOver/ARIA/contrast audit).
-- Tilt/angle processing (`tiltX` / `tiltY`) for advanced stylus workflows.
 - Clipboard workflow overlays.
 - Back/forward/reload/tab/search UI layer.
 - Annotation/drawing overlays.
+- Pinch-to-zoom mapping is intentionally disabled for iPad Safari stability.
 
 ## Quick start
 
@@ -119,7 +120,7 @@ The viewer accepts optional query parameters.
 Example:
 
 ```text
-http://HOST:API_PORT/?port=STREAM_PORT&api=API_PORT&tap_ms=240&tap_move=10&long_press_ms=420&drag_px=12&drag_px_touch=6&drag_px_pen=4&pan_scale=1.9&pinch_scale=1.6&touch_pan_mode=two_finger
+http://HOST:API_PORT/?port=STREAM_PORT&api=API_PORT&tap_ms=240&tap_move=10&long_press_ms=420&drag_px=12&drag_px_touch=6&drag_px_pen=4&pan_scale=1.9&touch_pan_mode=two_finger
 ```
 
 Parameters:
@@ -132,9 +133,8 @@ Parameters:
 - `drag_px_touch` (px): touch-specific drag threshold.
 - `drag_px_pen` (px): pen-specific drag threshold.
 - `pan_scale` (float): pan sensitivity.
-- `pinch_scale` (float): pinch sensitivity.
 - `touch_pan_mode`:
-  - `two_finger` (default): single-touch prioritizes form/control interaction, two-finger handles pan/pinch.
+  - `two_finger` (default): single-touch prioritizes cursor move + double-tap selection, two-finger handles pan.
   - `single_finger`: one-finger pan behavior.
 
 ### Profile defaults
@@ -149,7 +149,6 @@ Precision:
 - `drag_px_touch=5`
 - `drag_px_pen=3`
 - `pan_scale=1.25`
-- `pinch_scale=1.2`
 - `touch_pan_mode=two_finger`
 
 Balanced:
@@ -162,7 +161,6 @@ Balanced:
 - `drag_px_touch=6`
 - `drag_px_pen=4`
 - `pan_scale=1.7`
-- `pinch_scale=1.45`
 - `touch_pan_mode=two_finger`
 
 Fast:
@@ -175,7 +173,6 @@ Fast:
 - `drag_px_touch=8`
 - `drag_px_pen=5`
 - `pan_scale=2.15`
-- `pinch_scale=1.85`
 - `touch_pan_mode=two_finger`
 
 ## Refactored Rust module layout
