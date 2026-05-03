@@ -204,6 +204,15 @@ Current dedicated docs:
 
 ### Viewer and browser interaction
 - `viewer.html`
+- `viewer/`
+  - `main.js`
+  - `interaction-controller.js`
+  - `input-api.js`
+  - `geometry.js`
+  - `cursor.js`
+  - `config.js`
+  - `dom.js`
+  - `styles.css`
 
 ### Backend input model and injection
 - `src/app/server/input.rs`

@@ -1,0 +1,102 @@
+body {
+    margin: 0;
+    padding: 0;
+    background: #1a1a1a;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+h1 {
+    margin-bottom: 20px;
+}
+
+#stream-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100vw;
+    height: 100vh;
+    border: none;
+    display: none;
+    background: #1a1a1a;
+    z-index: 1;
+}
+
+#stream-container.visible {
+    display: block;
+}
+
+#virtual-cursor {
+    position: fixed;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.95);
+    background: rgba(64, 170, 255, 0.25);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 4;
+    opacity: 0;
+    transition: opacity 120ms ease-out, width 120ms ease-out, height 120ms ease-out, border-color 120ms ease-out, background-color 120ms ease-out;
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
+}
+
+#virtual-cursor.visible {
+    opacity: 1;
+}
+
+#virtual-cursor.pen {
+    border-color: rgba(118, 206, 255, 0.98);
+    background: rgba(88, 180, 255, 0.26);
+}
+
+#virtual-cursor.touch {
+    border-color: rgba(255, 212, 89, 0.98);
+    background: rgba(255, 212, 89, 0.2);
+}
+
+#virtual-cursor.mouse {
+    border-color: rgba(190, 190, 190, 0.98);
+    background: rgba(190, 190, 190, 0.18);
+}
+
+#stream {
+    width: 100vw;
+    height: 100vh;
+    object-fit: contain;
+    background: #191919;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    display: block;
+    touch-action: none;
+}
+
+#info {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 16px 22px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #ccc;
+    font-size: 1.05rem;
+    text-align: left;
+    z-index: 2;
+    pointer-events: none;
+}
+
+#info.error {
+    color: #ff8888;
+    background: rgba(40, 0, 0, 0.8);
+}

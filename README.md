@@ -194,6 +194,17 @@ Fast:
 
 The codebase is organized into focused modules with small files:
 
+- `viewer.html`: minimal HTML shell for the remote viewer.
+- `viewer/`
+  - `styles.css`: viewer styling
+  - `main.js`: viewer bootstrap and stream connection
+  - `config.js`: URL/query tuning parsing
+  - `dom.js`: DOM lookup and status helpers
+  - `geometry.js`: viewport-to-stream coordinate mapping helpers
+  - `input-api.js`: `/input` transport helpers for motion/button/scroll/zoom
+  - `cursor.js`: visual cursor rendering and updates
+  - `interaction-controller.js`: pointer, touch, drag, pan, and pinch gesture orchestration
+
 - `src/app/ui/`
   - `application.rs`: app trait glue and panel/popup orchestration
   - `update.rs`: message/update state transitions
@@ -210,7 +221,7 @@ The codebase is organized into focused modules with small files:
   - `types.rs`: public geometry/watcher output structs
 
 - `src/app/server/`
-  - input handling, state, transport, and viewer routes.
+  - input handling, state, transport, viewer routes, and static viewer asset serving.
 
 ## Troubleshooting
 
