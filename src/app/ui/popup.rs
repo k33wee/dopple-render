@@ -1,6 +1,7 @@
 use super::model::{AppModel, InteractionTuningProfile};
 use super::share::build_lan_url;
 use crate::app::Message;
+use cosmic::iced::widget::text::Wrapping;
 use cosmic::iced::Length;
 use cosmic::prelude::*;
 use cosmic::theme;
@@ -96,7 +97,12 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
             widget::column::with_capacity(2)
                 .spacing(6)
                 .push(widget::text("Viewer URL:"))
-                .push(widget::text(share_url.clone()).size(14).width(Length::Fill)),
+                .push(
+                    widget::text(share_url.clone())
+                        .size(13)
+                        .width(Length::Fill)
+                        .wrapping(Wrapping::WordOrGlyph),
+                ),
         )
         .width(Length::Fill)
         .class(theme::Container::Card)
