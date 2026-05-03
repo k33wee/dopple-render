@@ -383,9 +383,6 @@
                 'gesturestart',
                 'gesturechange',
                 'gestureend',
-                'touchstart',
-                'touchmove',
-                'touchend',
                 'wheel'
             ].forEach(evtName => {
                 streamImg.addEventListener(evtName, suppressNativeInteraction, {
@@ -493,7 +490,7 @@
                     longPressTimer: null,
                     pointerType: e.pointerType || 'unknown'
                 });
-                if (e.target && e.target.setPointerCapture) {
+                if (e.pointerType !== 'touch' && e.target && e.target.setPointerCapture) {
                     try {
                         e.target.setPointerCapture(e.pointerId);
                     } catch (_) {
@@ -540,6 +537,7 @@
                             clearLongPressTimer(pointerId);
                         }
                     });
+                    preventEvt(e);
                 }
             }, { passive: false });
 
@@ -569,10 +567,12 @@
 
             streamImg.addEventListener('touchend', e => {
                 finishTouchGesture(e.touches);
+                preventEvt(e);
             }, { passive: false });
 
             streamImg.addEventListener('touchcancel', e => {
                 finishTouchGesture(e.touches);
+                preventEvt(e);
             }, { passive: false });
 
             streamImg.addEventListener('pointermove', e => {
