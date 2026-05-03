@@ -330,6 +330,16 @@
                 };
             }
 
+            function touchListMidpoint(touches) {
+                if (!touches || touches.length < 2) return null;
+                const a = touches[0];
+                const b = touches[1];
+                return {
+                    x: (a.clientX + b.clientX) / 2,
+                    y: (a.clientY + b.clientY) / 2
+                };
+            }
+
             function preventEvt(e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -351,6 +361,10 @@
             let pendingTouchTap = null;
             let gesture = {
                 mode: 'none',
+                midpoint: null
+            };
+            let touchGesture = {
+                active: false,
                 midpoint: null
             };
 
@@ -384,12 +398,19 @@
                 return e.pointerType === 'pen' || e.pointerType === 'touch' || e.pointerType === 'mouse';
             }
 
+            function activeTouchPointerCount() {
+                return [...activePointers.values()].filter(p => p.pointerType === 'touch').length;
+            }
+
             function beginLongPressTimer(e) {
                 const start = pointerStarts.get(e.pointerId);
                 if (!start) return;
                 start.longPressTimer = setTimeout(() => {
                     const cur = pointerStarts.get(e.pointerId);
                     if (!cur || cur.dragging || cur.ended) return;
+                    if (cur.pointerType === 'touch' && (touchGesture.active || activeTouchPointerCount() !== 1)) {
+                        return;
+                    }
                     const heldMs = Date.now() - cur.t;
                     const moved = Math.hypot((cur.lastX || cur.x) - cur.x, (cur.lastY || cur.y) - cur.y);
                     if (heldMs >= LONG_PRESS_MS && moved <= TAP_MAX_MOVE_PX) {
@@ -404,6 +425,21 @@
                 if (start && start.longPressTimer) {
                     clearTimeout(start.longPressTimer);
                     start.longPressTimer = null;
+                }
+            }
+
+            function finishTouchGesture(remainingTouches) {
+                if (remainingTouches && remainingTouches.length >= 2) {
+                    touchGesture.active = true;
+                    touchGesture.midpoint = touchListMidpoint(remainingTouches);
+                    return;
+                }
+
+                touchGesture.active = false;
+                touchGesture.midpoint = null;
+                if (!remainingTouches || remainingTouches.length === 0) {
+                    gesture.mode = 'none';
+                    gesture.midpoint = null;
                 }
             }
 
@@ -467,9 +503,7 @@
 
                 const mapped = sendMotion(e);
                 updateCursor(e, mapped);
-                if (e.pointerType !== 'touch') {
-                    beginLongPressTimer(e);
-                }
+                beginLongPressTimer(e);
 
                 // Touch-specific: selection/click is double-tap only.
                 // Second tap in same region becomes a pressed left button,
@@ -483,6 +517,7 @@
                     ) {
                         const start = pointerStarts.get(e.pointerId);
                         if (start) {
+                            clearLongPressTimer(e.pointerId);
                             start.dragging = true;
                             start.doubleTapHoldActive = sendButtonAt(e, 0, 1);
                             start.dragDownSent = start.doubleTapHoldActive;
@@ -494,6 +529,51 @@
                 maybeStartGestureMode();
                 preventEvt(e);
             });
+
+            streamImg.addEventListener('touchstart', e => {
+                if (e.touches && e.touches.length >= 2) {
+                    touchGesture.active = true;
+                    touchGesture.midpoint = touchListMidpoint(e.touches);
+                    pendingTouchTap = null;
+                    pointerStarts.forEach((start, pointerId) => {
+                        if (start.pointerType === 'touch') {
+                            clearLongPressTimer(pointerId);
+                        }
+                    });
+                }
+            }, { passive: false });
+
+            streamImg.addEventListener('touchmove', e => {
+                if (!e.touches || e.touches.length < 2) return;
+
+                const mid = touchListMidpoint(e.touches);
+                if (!mid) return;
+
+                const prevMid = touchGesture.midpoint || mid;
+                const panDx = mid.x - prevMid.x;
+                const panDy = mid.y - prevMid.y;
+
+                touchGesture.active = true;
+                touchGesture.midpoint = mid;
+                gesture.mode = 'two-finger-pan';
+                gesture.midpoint = mid;
+
+                if (Math.abs(panDx) > 0.25 || Math.abs(panDy) > 0.25) {
+                    const pseudo = makePseudoPointer(null, mid.x, mid.y, 'touch');
+                    sendScrollAt(pseudo, -panDx * PAN_SCALE, -panDy * PAN_SCALE, 'touch');
+                    updateCursor(pseudo);
+                }
+
+                preventEvt(e);
+            }, { passive: false });
+
+            streamImg.addEventListener('touchend', e => {
+                finishTouchGesture(e.touches);
+            }, { passive: false });
+
+            streamImg.addEventListener('touchcancel', e => {
+                finishTouchGesture(e.touches);
+            }, { passive: false });
 
             streamImg.addEventListener('pointermove', e => {
                 if (!shouldHandlePointer(e)) return;
@@ -520,6 +600,11 @@
                 if (start) {
                     start.lastX = e.clientX;
                     start.lastY = e.clientY;
+                }
+
+                if (e.pointerType === 'touch' && touchGesture.active) {
+                    preventEvt(e);
+                    return;
                 }
 
                 maybeStartGestureMode();
@@ -583,6 +668,15 @@
 
             streamImg.addEventListener('pointerup', e => {
                 if (!shouldHandlePointer(e)) return;
+
+                if (e.pointerType === 'touch' && touchGesture.active) {
+                    clearLongPressTimer(e.pointerId);
+                    activePointers.delete(e.pointerId);
+                    pointerStarts.delete(e.pointerId);
+                    maybeStartGestureMode();
+                    preventEvt(e);
+                    return;
+                }
 
                 const mapped = sendMotion(e);
                 updateCursor(e, mapped);
