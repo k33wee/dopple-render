@@ -24,4 +24,6 @@ pub enum Message {
     CopyUrlRequested(String),
     SelectInteractionProfile(InteractionTuningProfile),
     SelectServerSecurityMode(ServerSecurityMode),
+    ToggleRequirePassword(bool),
+    PasswordInputChanged(String),
 }

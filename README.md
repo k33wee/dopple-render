@@ -19,6 +19,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Built-in Axum stream endpoint (`/stream`) for browser playback.
 - Built-in Axum control server (`/input`) and viewer page (`/` and `/viewer.html`).
 - Optional Secure LAN mode (HTTPS via local self-signed certificate).
+- Optional password protection with viewer login prompt (`/auth/*` + session cookie auth).
 - Auto-generated viewer URL and QR code in applet popup.
 
 ### Remote input pipeline
@@ -131,6 +132,19 @@ cargo run
 5. Open the generated URL or scan the QR code.
 6. If using Secure LAN, trust the generated self-signed certificate on your client device.
 7. Control from browser.
+
+### Password-protected sessions
+
+- In idle popup state, enable **Require password** and set a password before starting.
+- Viewer clients are prompted for password before stream/control access.
+- Protected endpoints:
+  - `GET /stream`
+  - `POST /input`
+- Session auth uses an HTTP-only cookie after successful `POST /auth/login`.
+
+Security note:
+
+- Password auth works over HTTP and HTTPS, but HTTPS is strongly recommended to avoid exposing password traffic on LAN.
 
 ## Gesture tuning parameters
 

@@ -42,7 +42,12 @@ pub async fn viewer_asset_handler(Path(path): Path<String>) -> Result<Response, 
 
 pub async fn stream_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
+    headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
+    if !state.auth.is_authorized_headers(&headers) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
     let mut gst_stream = tokio::net::TcpStream::connect(("127.0.0.1", state.gst_port))
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;

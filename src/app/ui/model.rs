@@ -61,4 +61,6 @@ pub struct AppModel {
     pub(super) tuning_profile: InteractionTuningProfile,
     pub(super) server_security_mode: ServerSecurityMode,
     pub(super) tls_status: Option<TlsStatus>,
+    pub(super) require_password: bool,
+    pub(super) password_input: String,
 }

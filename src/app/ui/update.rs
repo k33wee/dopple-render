@@ -27,6 +27,22 @@ pub(super) fn handle_message(
             model.status = Some(format!("Connection mode set to {}", mode.label()));
             Task::none()
         }
+        Message::ToggleRequirePassword(enabled) => {
+            model.require_password = enabled;
+            if !enabled {
+                model.password_input.clear();
+            }
+            model.status = Some(if enabled {
+                "Password protection enabled".to_string()
+            } else {
+                "Password protection disabled".to_string()
+            });
+            Task::none()
+        }
+        Message::PasswordInputChanged(value) => {
+            model.password_input = value;
+            Task::none()
+        }
         Message::Surface(cosmic::surface::Action::DestroyPopup(id)) => destroy_popup(model, id),
         Message::Surface(a) => {
             cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(a)))
@@ -84,6 +100,12 @@ fn copy_url(model: &mut AppModel, text: String) -> Task<cosmic::Action<Message>>
 }
 
 fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
+    if model.require_password && model.password_input.trim().is_empty() {
+        model.error = Some("Password is required when access control is enabled.".to_string());
+        model.status = Some("Set a password before starting mirroring.".to_string());
+        return Task::none();
+    }
+
     model.capturing = true;
     model.status = Some("Waiting for screen-share permission...".to_string());
     model.error = None;
@@ -93,9 +115,19 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.tls_status = None;
     let token = model.restore_token.clone();
     let security_mode = model.server_security_mode;
+    let password = if model.require_password {
+        let trimmed = model.password_input.trim().to_string();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
+    } else {
+        None
+    };
     cosmic::task::future(async move {
         cosmic::action::app(Message::MirrorReady(
-            crate::app::screencast::request_screencast(token, security_mode).await,
+            crate::app::screencast::request_screencast(token, security_mode, password).await,
         ))
     })
 }

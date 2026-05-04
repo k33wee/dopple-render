@@ -47,6 +47,8 @@ impl cosmic::Application for AppModel {
                 tuning_profile: InteractionTuningProfile::Balanced,
                 server_security_mode: ServerSecurityMode::InsecureHttp,
                 tls_status: None,
+                require_password: false,
+                password_input: String::new(),
             },
             Task::none(),
         )

@@ -14,6 +14,7 @@ export function createInputApi({ streamImg, apiPort }) {
 
         fetch(endpoint, {
             method: 'POST',
+            credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         }).catch(err => console.error(err));

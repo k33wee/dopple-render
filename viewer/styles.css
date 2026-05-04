@@ -13,6 +13,75 @@ body {
     -webkit-touch-callout: none;
 }
 
+.auth-overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.78);
+    z-index: 10;
+    padding: 16px;
+}
+
+.auth-overlay.hidden {
+    display: none;
+}
+
+.auth-card {
+    width: min(420px, 92vw);
+    background: rgba(22, 22, 22, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+    padding: 18px;
+    display: grid;
+    gap: 10px;
+}
+
+.auth-card h2 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.auth-card p {
+    margin: 0;
+    color: #cfcfcf;
+}
+
+.auth-card input {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: #101010;
+    color: #fff;
+    padding: 10px 12px;
+    font-size: 1rem;
+}
+
+.auth-card button {
+    border: none;
+    border-radius: 10px;
+    background: #2d7cf0;
+    color: #fff;
+    font-size: 0.98rem;
+    padding: 10px 12px;
+    cursor: pointer;
+}
+
+.auth-card button:hover {
+    background: #3a89ff;
+}
+
+.auth-error {
+    color: #ff8b8b;
+    min-height: 1.1rem;
+}
+
+.auth-error.hidden {
+    display: none;
+}
+
 h1 {
     margin-bottom: 20px;
 }

@@ -11,7 +11,7 @@ use std::os::fd::IntoRawFd;
 
 use crate::app::MirrorResult;
 use crate::app::server::{
-    AppState, ServerSecurityMode, ensure_lan_tls_certificate, start_axum_server,
+    AppState, AuthState, ServerSecurityMode, ensure_lan_tls_certificate, start_axum_server,
 };
 use crate::app::window_watcher::spawn_watcher;
 
@@ -21,6 +21,7 @@ use runtime::{create_mouse_uinput_device, create_pen_uinput_device, spawn_gstrea
 pub async fn request_screencast(
     restore_token: Option<String>,
     security_mode: ServerSecurityMode,
+    access_password: Option<String>,
 ) -> MirrorResult {
     let proxy = Screencast::new()
         .await
@@ -118,6 +119,8 @@ pub async fn request_screencast(
                 screen_size,
                 scroll_remainder: std::sync::Arc::new(std::sync::Mutex::new((0.0, 0.0))),
                 zoom_remainder: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
+                auth: AuthState::new(access_password)?,
+                security_mode,
             };
 
             let tls_status = match security_mode {

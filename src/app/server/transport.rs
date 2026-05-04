@@ -1,5 +1,6 @@
 use super::{
-    AppState, ServerSecurityMode, TlsStatus, input_handler, viewer_asset_handler, viewer_handler,
+    AppState, ServerSecurityMode, TlsStatus, auth_login_handler, auth_logout_handler,
+    auth_status_handler, input_handler, viewer_asset_handler, viewer_handler,
 };
 use super::viewer::stream_handler;
 
@@ -24,6 +25,9 @@ pub fn start_axum_server(
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async move {
             let app = axum::Router::new()
+                .route("/auth/status", axum::routing::get(auth_status_handler))
+                .route("/auth/login", axum::routing::post(auth_login_handler))
+                .route("/auth/logout", axum::routing::post(auth_logout_handler))
                 .route("/stream", axum::routing::get(stream_handler))
                 .route("/input", axum::routing::post(input_handler))
                 .route(

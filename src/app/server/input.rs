@@ -47,8 +47,13 @@ fn sync_pen_frame(
 
 pub async fn input_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
+    headers: axum::http::HeaderMap,
     axum::extract::Json(event): axum::extract::Json<InputEvent>,
 ) -> impl axum::response::IntoResponse {
+    if !state.auth.is_authorized_headers(&headers) {
+        return axum::http::StatusCode::UNAUTHORIZED;
+    }
+
     let screen_sz = *state.screen_size.lock().unwrap();
 
     // We created uinput with max = 32767

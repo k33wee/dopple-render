@@ -1,14 +1,79 @@
 import { parseViewerConfig } from "./config.js";
-import { getViewerDom, hideInfo, showInfo } from "./dom.js";
+import {
+  getViewerDom,
+  hideAuthError,
+  hideAuthOverlay,
+  hideInfo,
+  showAuthError,
+  showAuthOverlay,
+  showInfo,
+} from "./dom.js";
 import { createInputApi } from "./input-api.js";
 import { createCursorController } from "./cursor.js";
 import { attachInteractionController } from "./interactions/controller.js";
 
 const { autoApi, interactionTuning } = parseViewerConfig(window.location.search);
-const { container, streamImg, cursor, info } = getViewerDom();
+const {
+  container,
+  streamImg,
+  cursor,
+  info,
+  authOverlay,
+  authForm,
+  authPassword,
+  authError,
+} = getViewerDom();
 let infoHideTimeout = null;
 
-connectStream("/stream", autoApi);
+bootstrapAuthAndConnect().catch((err) => {
+  console.error(err);
+  showInfo(info, "Failed to initialize authentication flow.", true);
+});
+
+async function bootstrapAuthAndConnect() {
+  const status = await fetch("/auth/status", {
+    credentials: "include",
+  });
+
+  if (!status.ok) {
+    showInfo(info, "Unable to verify access state with server.", true);
+    return;
+  }
+
+  const data = await status.json();
+
+  if (!data.password_required || data.authorized) {
+    hideAuthOverlay(authOverlay);
+    connectStream("/stream", autoApi);
+    return;
+  }
+
+  showAuthOverlay(authOverlay);
+  hideAuthError(authError);
+  authPassword.value = "";
+  authPassword.focus();
+
+  authForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideAuthError(authError);
+
+    const password = authPassword.value || "";
+    const response = await fetch("/auth/login", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+
+    if (!response.ok) {
+      showAuthError(authError, "Invalid password. Please try again.");
+      return;
+    }
+
+    hideAuthOverlay(authOverlay);
+    connectStream("/stream", autoApi);
+  });
+}
 
 function connectStream(url, apiPort) {
   if (!url) {

@@ -7,6 +7,15 @@
     <link rel="stylesheet" href="/viewer-assets/styles.css">
 </head>
 <body>
+    <div id="auth-overlay" class="auth-overlay hidden" aria-live="polite">
+        <form id="auth-form" class="auth-card">
+            <h2>Protected session</h2>
+            <p>Enter the sharing password to connect.</p>
+            <input id="auth-password" type="password" placeholder="Password" autocomplete="current-password" required>
+            <button type="submit">Connect</button>
+            <p id="auth-error" class="auth-error hidden"></p>
+        </form>
+    </div>
     <div id="stream-container">
         <img id="stream" alt="MJPEG Stream" draggable="false">
         <div id="virtual-cursor" aria-hidden="true"></div>
