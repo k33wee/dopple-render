@@ -1,8 +1,11 @@
 use super::{AppState, InputEvent};
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 const MAX_PRESSURE: i32 = 4095;
 const ZOOM_WHEEL_SCALE: f64 = 0.12;
+const PEN_DISCONTINUITY_GAP_MS: u64 = 24;
+const PEN_DISCONTINUITY_DISTANCE_PX: i32 = 900;
 
 fn is_pen_event(event: &InputEvent) -> bool {
     event.pointer_type.as_deref() == Some("pen")
@@ -14,6 +17,35 @@ fn pressure_value(event: &InputEvent) -> i32 {
 
 fn tilt_value(value: Option<f64>) -> i32 {
     value.unwrap_or(0.0).round().clamp(-90.0, 90.0) as i32
+}
+
+fn should_force_pen_lift(
+    in_contact: bool,
+    last_abs_x: i32,
+    last_abs_y: i32,
+    last_event_at: Option<Instant>,
+    abs_x: i32,
+    abs_y: i32,
+    pressure: i32,
+    now: Instant,
+) -> bool {
+    if !in_contact || pressure <= 0 {
+        return false;
+    }
+
+    let Some(last_t) = last_event_at else {
+        return false;
+    };
+
+    if now.duration_since(last_t) < Duration::from_millis(PEN_DISCONTINUITY_GAP_MS) {
+        return false;
+    }
+
+    let dx = abs_x - last_abs_x;
+    let dy = abs_y - last_abs_y;
+    let dist_sq = (dx as i64 * dx as i64) + (dy as i64 * dy as i64);
+    let threshold_sq = (PEN_DISCONTINUITY_DISTANCE_PX as i64) * (PEN_DISCONTINUITY_DISTANCE_PX as i64);
+    dist_sq >= threshold_sq
 }
 
 fn sync_pen_frame(
@@ -129,6 +161,38 @@ pub async fn input_handler(
                 let mut device = state.pen_device.lock().await;
                 let pressure = pressure_value(&event);
                 let pressure_active = if pressure > 0 { 1 } else { 0 };
+
+                let now = Instant::now();
+                let force_lift = {
+                    let pen_state = state.pen_contact_state.lock().unwrap();
+                    should_force_pen_lift(
+                        pen_state.in_contact,
+                        pen_state.last_abs_x,
+                        pen_state.last_abs_y,
+                        pen_state.last_event_at,
+                        abs_x,
+                        abs_y,
+                        pressure,
+                        now,
+                    )
+                };
+
+                if force_lift {
+                    // Break stale stroke continuity before resuming at a far point.
+                    sync_pen_frame(
+                        &mut device,
+                        &event,
+                        abs_x,
+                        abs_y,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                    );
+                    let _ = device.synchronize();
+                }
+
                 sync_pen_frame(
                     &mut device,
                     &event,
@@ -141,6 +205,13 @@ pub async fn input_handler(
                     1,
                 );
                 let _ = device.synchronize();
+
+                if let Ok(mut pen_state) = state.pen_contact_state.lock() {
+                    pen_state.in_contact = pressure_active == 1;
+                    pen_state.last_abs_x = abs_x;
+                    pen_state.last_abs_y = abs_y;
+                    pen_state.last_event_at = Some(now);
+                }
             } else {
                 let mut device = state.mouse_device.lock().await;
                 let _ = device.send(uinput::event::absolute::Position::X, abs_x);
@@ -189,6 +260,13 @@ pub async fn input_handler(
                     );
 
                     let _ = device.synchronize();
+
+                    if let Ok(mut pen_state) = state.pen_contact_state.lock() {
+                        pen_state.in_contact = pressure_or_touch == 1;
+                        pen_state.last_abs_x = abs_x;
+                        pen_state.last_abs_y = abs_y;
+                        pen_state.last_event_at = Some(Instant::now());
+                    }
                 } else {
                     let mut device = state.mouse_device.lock().await;
                     let _ = device.send(uinput::event::absolute::Position::X, abs_x);
@@ -368,5 +446,44 @@ mod tests {
             };
 
         assert_eq!(computed_press_pressure, 0);
+    }
+
+    #[test]
+    fn discontinuity_detector_requires_contact_gap_and_large_jump() {
+        let now = Instant::now();
+
+        assert!(!should_force_pen_lift(false, 100, 100, Some(now), 2000, 2000, 1000, now));
+        assert!(!should_force_pen_lift(true, 100, 100, None, 2000, 2000, 1000, now));
+        assert!(!should_force_pen_lift(
+            true,
+            100,
+            100,
+            Some(now),
+            2000,
+            2000,
+            1000,
+            now
+        ));
+        assert!(!should_force_pen_lift(
+            true,
+            100,
+            100,
+            Some(now - Duration::from_millis(PEN_DISCONTINUITY_GAP_MS + 5)),
+            150,
+            150,
+            1000,
+            now
+        ));
+
+        assert!(should_force_pen_lift(
+            true,
+            100,
+            100,
+            Some(now - Duration::from_millis(PEN_DISCONTINUITY_GAP_MS + 5)),
+            5000,
+            5000,
+            1000,
+            now
+        ));
     }
 }

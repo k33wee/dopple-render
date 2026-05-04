@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 
 use crate::app::MirrorResult;
 use crate::app::server::{
-    AppState, AuthState, ServerSecurityMode, ensure_lan_tls_certificate, start_axum_server,
+    AppState, AuthState, PenContactState, ServerSecurityMode, ensure_lan_tls_certificate,
+    start_axum_server,
 };
 use crate::app::window_watcher::spawn_watcher;
 
@@ -139,6 +140,9 @@ pub async fn request_screencast(
                 screen_size,
                 scroll_remainder: std::sync::Arc::new(std::sync::Mutex::new((0.0, 0.0))),
                 zoom_remainder: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
+                pen_contact_state: std::sync::Arc::new(std::sync::Mutex::new(
+                    PenContactState::default(),
+                )),
                 auth: AuthState::new(access_password)?,
                 security_mode,
                 pointer_enabled,

@@ -20,8 +20,51 @@ export function attachPointerInteractionHandlers({
     tiltY: typeof e.tiltY === "number" ? e.tiltY : 0,
   });
 
+  const makePenLiftPointerAt = (x, y, e) => ({
+    clientX: x,
+    clientY: y,
+    pointerType: "pen",
+    pressure: 0,
+    tiltX: e && typeof e.tiltX === "number" ? e.tiltX : 0,
+    tiltY: e && typeof e.tiltY === "number" ? e.tiltY : 0,
+  });
+
+  const releasePenPointer = (pointerId, fallbackEvent) => {
+    const active = runtime.activePointers.get(pointerId);
+    const start = runtime.pointerStarts.get(pointerId);
+
+    const x =
+      (active && active.clientX) ||
+      (start && start.lastX) ||
+      (start && start.x) ||
+      (fallbackEvent && fallbackEvent.clientX);
+    const y =
+      (active && active.clientY) ||
+      (start && start.lastY) ||
+      (start && start.y) ||
+      (fallbackEvent && fallbackEvent.clientY);
+
+    if (typeof x === "number" && typeof y === "number") {
+      const releaseEvent = makePenLiftPointerAt(x, y, fallbackEvent);
+      sendMotion(releaseEvent);
+      sendButtonAt(releaseEvent, 0, 0);
+    }
+
+    runtime.clearLongPressTimer(pointerId);
+    runtime.activePointers.delete(pointerId);
+    runtime.pointerStarts.delete(pointerId);
+  };
+
   streamImg.addEventListener("pointerdown", (e) => {
     if (!runtime.shouldHandlePointer(e)) return;
+
+    if (e.pointerType === "pen") {
+      for (const [id, pointer] of runtime.activePointers.entries()) {
+        if (id !== e.pointerId && pointer.pointerType === "pen") {
+          releasePenPointer(id, e);
+        }
+      }
+    }
 
     runtime.activePointers.set(e.pointerId, {
       pointerId: e.pointerId,
@@ -201,8 +244,9 @@ export function attachPointerInteractionHandlers({
 
     const start = runtime.pointerStarts.get(e.pointerId);
     const pointerKind = (start && start.pointerType) || getPointerKind(e);
+    const isPenPointer = pointerKind === "pen";
     const releaseEvent =
-      pointerKind === "pen" ? makePenLiftPointer(e) : e;
+      isPenPointer ? makePenLiftPointer(e) : e;
 
     const mapped = sendMotion(releaseEvent);
     updateCursor(e, mapped);
@@ -215,6 +259,9 @@ export function attachPointerInteractionHandlers({
       const moved = Math.hypot(dx, dy);
 
       if (start.dragging && start.dragDownSent) {
+        sendButtonAt(releaseEvent, 0, 0);
+      } else if (isPenPointer) {
+        // Always force pen tip-up semantics even for non-drag taps.
         sendButtonAt(releaseEvent, 0, 0);
       } else if (
         !start.contextFired &&
@@ -259,12 +306,20 @@ export function attachPointerInteractionHandlers({
   });
 
   streamImg.addEventListener("pointercancel", (e) => {
+    const active = runtime.activePointers.get(e.pointerId);
     const start = runtime.pointerStarts.get(e.pointerId);
-    const pointerKind = (start && start.pointerType) || getPointerKind(e);
+    const pointerKind =
+      (active && active.pointerType) ||
+      (start && start.pointerType) ||
+      getPointerKind(e);
     if (pointerKind === "pen") {
-      const releaseEvent = makePenLiftPointer(e);
-      sendMotion(releaseEvent);
-      sendButtonAt(releaseEvent, 0, 0);
+      releasePenPointer(e.pointerId, e);
+      runtime.maybeStartGestureMode();
+      if (runtime.activePointers.size === 0) {
+        clearCursor();
+      }
+      preventEvt(e);
+      return;
     }
 
     runtime.clearLongPressTimer(e.pointerId);
@@ -283,7 +338,18 @@ export function attachPointerInteractionHandlers({
     }
   });
 
-  streamImg.addEventListener("pointerout", () => {
+  streamImg.addEventListener("pointerout", (e) => {
+    const active = runtime.activePointers.get(e.pointerId);
+    if (active && active.pointerType === "pen") {
+      releasePenPointer(e.pointerId, e);
+      runtime.maybeStartGestureMode();
+      if (runtime.activePointers.size === 0) {
+        clearCursor();
+      }
+      preventEvt(e);
+      return;
+    }
+
     if (runtime.activePointers.size === 0) {
       clearCursor();
     }

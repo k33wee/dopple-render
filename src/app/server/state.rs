@@ -11,7 +11,7 @@ use rand::rngs::OsRng;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 const SESSION_COOKIE_NAME: &str = "dr_session";
 const SESSION_TTL: Duration = Duration::from_secs(8 * 60 * 60);
@@ -30,9 +30,29 @@ pub struct AppState {
     pub screen_size: std::sync::Arc<std::sync::Mutex<(i32, i32)>>,
     pub scroll_remainder: std::sync::Arc<std::sync::Mutex<(f64, f64)>>,
     pub zoom_remainder: std::sync::Arc<std::sync::Mutex<f64>>,
+    pub pen_contact_state: std::sync::Arc<std::sync::Mutex<PenContactState>>,
     pub auth: AuthState,
     pub security_mode: ServerSecurityMode,
     pub pointer_enabled: Arc<AtomicBool>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PenContactState {
+    pub in_contact: bool,
+    pub last_abs_x: i32,
+    pub last_abs_y: i32,
+    pub last_event_at: Option<Instant>,
+}
+
+impl Default for PenContactState {
+    fn default() -> Self {
+        Self {
+            in_contact: false,
+            last_abs_x: 0,
+            last_abs_y: 0,
+            last_event_at: None,
+        }
+    }
 }
 
 #[derive(Clone)]
