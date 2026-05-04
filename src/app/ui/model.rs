@@ -1,5 +1,6 @@
 use crate::app::server::{ServerSecurityMode, TlsStatus};
 use cosmic::iced::window::Id;
+use std::sync::{Arc, atomic::AtomicBool};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InteractionTuningProfile {
@@ -61,6 +62,8 @@ pub struct AppModel {
     pub(super) tuning_profile: InteractionTuningProfile,
     pub(super) server_security_mode: ServerSecurityMode,
     pub(super) tls_status: Option<TlsStatus>,
+    pub(super) pointer_enabled: bool,
+    pub(super) pointer_enabled_shared: Option<Arc<AtomicBool>>,
     pub(super) require_password: bool,
     pub(super) password_input: String,
 }

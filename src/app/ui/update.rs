@@ -1,6 +1,10 @@
 use super::model::AppModel;
 use crate::app::Message;
 use cosmic::prelude::*;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use wl_clipboard_rs::copy::{MimeType, Options, Source};
 
 pub(super) fn handle_message(
@@ -25,6 +29,18 @@ pub(super) fn handle_message(
             model.server_security_mode = mode;
             model.refresh_share_artifacts();
             model.status = Some(format!("Connection mode set to {}", mode.label()));
+            Task::none()
+        }
+        Message::TogglePointerControl => {
+            model.pointer_enabled = !model.pointer_enabled;
+            if let Some(shared) = &model.pointer_enabled_shared {
+                shared.store(model.pointer_enabled, Ordering::Relaxed);
+            }
+            model.status = Some(if model.pointer_enabled {
+                "Remote pointer/input enabled".to_string()
+            } else {
+                "Remote pointer/input disabled".to_string()
+            });
             Task::none()
         }
         Message::ToggleRequirePassword(enabled) => {
@@ -66,6 +82,9 @@ pub(super) fn handle_message(
             model.session_details = Some(info);
             model.server_security_mode = security_mode;
             model.tls_status = tls_status;
+            if let Some(shared) = &model.pointer_enabled_shared {
+                shared.store(model.pointer_enabled, Ordering::Relaxed);
+            }
             if token.is_some() {
                 model.restore_token = token;
             }
@@ -84,6 +103,8 @@ pub(super) fn handle_message(
             model.qr_data = None;
             model.session_details = None;
             model.tls_status = None;
+            model.pointer_enabled = true;
+            model.pointer_enabled_shared = None;
             Task::none()
         }
         Message::StopMirror => stop_mirror(model),
@@ -113,6 +134,9 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.qr_data = None;
     model.session_details = None;
     model.tls_status = None;
+    model.pointer_enabled = true;
+    let pointer_enabled = Arc::new(AtomicBool::new(true));
+    model.pointer_enabled_shared = Some(pointer_enabled.clone());
     let token = model.restore_token.clone();
     let security_mode = model.server_security_mode;
     let password = if model.require_password {
@@ -127,7 +151,13 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     };
     cosmic::task::future(async move {
         cosmic::action::app(Message::MirrorReady(
-            crate::app::screencast::request_screencast(token, security_mode, password).await,
+            crate::app::screencast::request_screencast(
+                token,
+                security_mode,
+                password,
+                pointer_enabled,
+            )
+            .await,
         ))
     })
 }
@@ -169,6 +199,8 @@ fn stop_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.qr_data = None;
     model.session_details = None;
     model.tls_status = None;
+    model.pointer_enabled = true;
+    model.pointer_enabled_shared = None;
 
     if let Some(tx) = model.axum_shutdown_tx.take() {
         let _ = tx.send(());

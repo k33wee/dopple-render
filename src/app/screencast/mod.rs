@@ -8,6 +8,7 @@ use ashpd::desktop::screencast::{
 };
 use std::net::TcpListener;
 use std::os::fd::IntoRawFd;
+use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
 use crate::app::MirrorResult;
@@ -28,6 +29,7 @@ pub async fn request_screencast(
     restore_token: Option<String>,
     security_mode: ServerSecurityMode,
     access_password: Option<String>,
+    pointer_enabled: Arc<AtomicBool>,
 ) -> MirrorResult {
     let proxy = Screencast::new()
         .await
@@ -139,6 +141,7 @@ pub async fn request_screencast(
                 zoom_remainder: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
                 auth: AuthState::new(access_password)?,
                 security_mode,
+                pointer_enabled,
             };
 
             let tls_status = match security_mode {

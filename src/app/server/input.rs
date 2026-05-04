@@ -1,4 +1,5 @@
 use super::{AppState, InputEvent};
+use std::sync::atomic::Ordering;
 
 const MAX_PRESSURE: i32 = 4095;
 const ZOOM_WHEEL_SCALE: f64 = 0.12;
@@ -52,6 +53,10 @@ pub async fn input_handler(
 ) -> impl axum::response::IntoResponse {
     if !state.auth.is_authorized_headers(&headers) {
         return axum::http::StatusCode::UNAUTHORIZED;
+    }
+
+    if !state.pointer_enabled.load(Ordering::Relaxed) {
+        return axum::http::StatusCode::OK;
     }
 
     let screen_sz = *state.screen_size.lock().unwrap();

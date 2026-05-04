@@ -20,6 +20,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Built-in Axum control server (`/input`) and viewer page (`/` and `/viewer.html`).
 - Optional Secure LAN mode (HTTPS via local self-signed certificate).
 - Optional password protection with viewer login prompt (`/auth/*` + session cookie auth).
+- Live host-side pointer toggle to enable/disable remote input without stopping the stream.
 - Auto-generated viewer URL and QR code in applet popup.
 
 ### Remote input pipeline

@@ -9,6 +9,7 @@ use axum::http::header;
 use rand::RngCore;
 use rand::rngs::OsRng;
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -31,6 +32,7 @@ pub struct AppState {
     pub zoom_remainder: std::sync::Arc<std::sync::Mutex<f64>>,
     pub auth: AuthState,
     pub security_mode: ServerSecurityMode,
+    pub pointer_enabled: Arc<AtomicBool>,
 }
 
 #[derive(Clone)]

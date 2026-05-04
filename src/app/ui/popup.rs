@@ -181,12 +181,21 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
             .spacing(8)
             .width(Length::Fill)
             .push(
+                if state.pointer_enabled {
+                    widget::button::suggested("Disable Pointer")
+                } else {
+                    widget::button::standard("Enable Pointer")
+                }
+                .width(Length::FillPortion(1))
+                .on_press(Message::TogglePointerControl),
+            )
+            .push(
                 widget::button::standard("Copy URL")
                     .width(Length::FillPortion(1))
                     .on_press(Message::CopyUrlRequested(share_url.clone())),
             )
             .push(
-                widget::button::destructive("Stop Mirroring")
+                widget::button::destructive("Stop")
                     .width(Length::FillPortion(1))
                     .on_press(Message::StopMirror),
             );
