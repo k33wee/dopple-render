@@ -56,32 +56,34 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
 
         content = content.push(security_sheet);
 
-        let password_toggle = widget::toggler(state.require_password)
-            .label(Some("Require password".to_string()))
-            .on_toggle(Message::ToggleRequirePassword);
+        if state.server_security_mode == ServerSecurityMode::SecureLanTls {
+            let password_toggle = widget::toggler(state.require_password)
+                .label(Some("Require password".to_string()))
+                .on_toggle(Message::ToggleRequirePassword);
 
-        let mut auth_column = widget::column::with_capacity(3)
-            .spacing(8)
-            .push(widget::text::title4("Access control"))
-            .push(widget::text(
-                "Require a password before clients can view and control the stream.",
-            ))
-            .push(password_toggle);
+            let mut auth_column = widget::column::with_capacity(3)
+                .spacing(8)
+                .push(widget::text::title4("Access control"))
+                .push(widget::text(
+                    "Require a password before clients can view and control the stream.",
+                ))
+                .push(password_toggle);
 
-        if state.require_password {
-            auth_column = auth_column.push(
-                widget::text_input("Password", &state.password_input)
-                    .on_input(Message::PasswordInputChanged)
-                    .password(),
-            );
+            if state.require_password {
+                auth_column = auth_column.push(
+                    widget::text_input("Password", &state.password_input)
+                        .on_input(Message::PasswordInputChanged)
+                        .password(),
+                );
+            }
+
+            let auth_sheet = widget::container(auth_column)
+                .width(Length::Fill)
+                .class(theme::Container::Card)
+                .padding(12);
+
+            content = content.push(auth_sheet);
         }
-
-        let auth_sheet = widget::container(auth_column)
-            .width(Length::Fill)
-            .class(theme::Container::Card)
-            .padding(12);
-
-        content = content.push(auth_sheet);
     }
 
     if state.capturing {

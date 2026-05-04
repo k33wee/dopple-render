@@ -27,6 +27,10 @@ pub(super) fn handle_message(
         }
         Message::SelectServerSecurityMode(mode) => {
             model.server_security_mode = mode;
+            if mode == crate::app::server::ServerSecurityMode::InsecureHttp {
+                model.require_password = false;
+                model.password_input.clear();
+            }
             model.refresh_share_artifacts();
             model.status = Some(format!("Connection mode set to {}", mode.label()));
             Task::none()
@@ -121,7 +125,10 @@ fn copy_url(model: &mut AppModel, text: String) -> Task<cosmic::Action<Message>>
 }
 
 fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
-    if model.require_password && model.password_input.trim().is_empty() {
+    let password_supported =
+        model.server_security_mode == crate::app::server::ServerSecurityMode::SecureLanTls;
+
+    if password_supported && model.require_password && model.password_input.trim().is_empty() {
         model.error = Some("Password is required when access control is enabled.".to_string());
         model.status = Some("Set a password before starting mirroring.".to_string());
         return Task::none();
@@ -139,7 +146,7 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.pointer_enabled_shared = Some(pointer_enabled.clone());
     let token = model.restore_token.clone();
     let security_mode = model.server_security_mode;
-    let password = if model.require_password {
+    let password = if password_supported && model.require_password {
         let trimmed = model.password_input.trim().to_string();
         if trimmed.is_empty() {
             None
