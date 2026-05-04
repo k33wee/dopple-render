@@ -195,6 +195,43 @@ Important notes:
 - Safari does not expose Apple Pencil hardware double-tap button actions
 - iPadOS edge/system gestures cannot be fully disabled by a webpage
 
+### 5.3 Selected-window identity is not reliably exposed by the portal here
+
+For window screencast sessions, a desirable behavior would be:
+
+- allow remote cursor/input only while the originally selected window remains focused on the host
+
+Investigation was performed to compare:
+
+- the selected window identity returned by the screencast portal
+- the currently focused window identity returned by the COSMIC/Wayland toplevel watcher
+
+Findings on this system:
+
+- `ashpd::desktop::screencast::Stream` exposes `id()` and `mapping_id()` APIs
+- however, for the tested window stream, both values were `None`
+- the watcher can observe focused windows with:
+  - Wayland object IDs
+  - title
+  - app_id
+  - geometry
+
+Implication:
+
+- there is currently no confirmed stable cross-system identifier that directly links
+  the portal-selected window to the watcher-observed focused window
+
+What did appear usable:
+
+- geometry correlation was suggestive in testing
+- example: selected stream size matched the focused terminal window geometry
+
+Why this was not implemented:
+
+- geometry/title/app_id matching would be heuristic only
+- it may break if multiple windows share similar size, titles change, or windows are resized
+- therefore, focus-gating input based on the “selected window identity” is currently documented as unimplemented rather than enforced unreliably
+
 ## 6) Current testing posture
 
 Primary real-device testing target:

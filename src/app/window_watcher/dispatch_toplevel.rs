@@ -50,6 +50,9 @@ impl Dispatch<ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1, ()> fo
             ext_foreign_toplevel_handle_v1::Event::Title { title } => {
                 window.title = title;
             }
+            ext_foreign_toplevel_handle_v1::Event::AppId { app_id } => {
+                window.app_id = app_id;
+            }
             ext_foreign_toplevel_handle_v1::Event::Closed => {
                 state.windows.remove(&id);
                 state.cosmic_to_ext.retain(|_, v| *v != id);
@@ -71,7 +74,7 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
         let cosmic_id = handle.id();
 
         if let Some(ext_id) = state.cosmic_to_ext.get(&cosmic_id).cloned() {
-            let window = state.windows.entry(ext_id).or_default();
+            let window = state.windows.entry(ext_id.clone()).or_default();
 
             match event {
                 zcosmic_toplevel_handle_v1::Event::Geometry {
@@ -87,6 +90,17 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
                     window.height = height;
 
                     if window.is_focused {
+                        log::info!(
+                            "Focused window geometry update: ext_id={:?} cosmic_id={:?} title={:?} app_id={:?} geom=({}, {}, {}x{})",
+                            ext_id,
+                            cosmic_id,
+                            window.title,
+                            window.app_id,
+                            x,
+                            y,
+                            width,
+                            height
+                        );
                         let mut active = state.active_geometry.lock().unwrap();
                         *active = Some(WindowGeometry {
                             x,
@@ -110,6 +124,21 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
 
                     let changed = focused != window.is_focused;
                     window.is_focused = focused;
+
+                    if changed {
+                        log::info!(
+                            "Window focus changed: focused={} ext_id={:?} cosmic_id={:?} title={:?} app_id={:?} geom=({}, {}, {}x{})",
+                            window.is_focused,
+                            ext_id,
+                            cosmic_id,
+                            window.title,
+                            window.app_id,
+                            window.x,
+                            window.y,
+                            window.width,
+                            window.height
+                        );
+                    }
 
                     if changed && window.is_focused {
                         let mut active = state.active_geometry.lock().unwrap();

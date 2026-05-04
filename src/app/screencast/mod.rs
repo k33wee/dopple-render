@@ -84,6 +84,17 @@ pub async fn request_screencast(
     let mut info = String::new();
     let selected = extract_selected_stream(response.streams(), &mut info)?;
     log::info!("Using PipeWire node ID: {}", selected.node_id);
+    if selected.is_window {
+        log::info!(
+            "Selected portal window identifiers: stream_id={:?} mapping_id={:?}",
+            selected.stream_id,
+            selected.mapping_id
+        );
+        info.push_str(&format!(
+            "selected_stream_id={:?}; selected_mapping_id={:?}; ",
+            selected.stream_id, selected.mapping_id
+        ));
+    }
 
     match proxy
         .open_pipe_wire_remote(&session, OpenPipeWireRemoteOptions::default())

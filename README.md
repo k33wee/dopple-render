@@ -82,6 +82,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Back/forward/reload/tab/search UI layer.
 - Annotation/drawing overlays.
 - Formal accessibility validation for custom touch behavior and zoom interactions.
+- For window-share sessions, blocking remote input when the originally selected window loses focus is not implemented because the screencast portal did not expose a reliable selected-window identifier on this tested setup (`stream_id`/`mapping_id` were `None`).
 
 ## Quick start
 

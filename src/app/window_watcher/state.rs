@@ -9,6 +9,7 @@ use wayland_protocols::xdg::xdg_output::zv1::client::zxdg_output_manager_v1;
 #[derive(Debug, Clone, Default)]
 pub(super) struct WindowData {
     pub(super) title: String,
+    pub(super) app_id: String,
     pub(super) x: i32,
     pub(super) y: i32,
     pub(super) width: i32,

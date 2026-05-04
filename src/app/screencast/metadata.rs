@@ -7,6 +7,8 @@ pub struct SelectedStream {
     pub height: f64,
     pub is_window: bool,
     pub stream_position: Option<(i32, i32)>,
+    pub stream_id: Option<String>,
+    pub mapping_id: Option<String>,
 }
 
 pub fn extract_selected_stream(
@@ -18,13 +20,17 @@ pub fn extract_selected_stream(
     let mut height = 1080.0;
     let mut is_window = false;
     let mut stream_position = None;
+    let mut stream_id = None;
+    let mut mapping_id = None;
 
     for stream in streams {
         let line = format!(
-            "node={} size={:?} pos={:?}; ",
+            "node={} size={:?} pos={:?} stream_id={:?} mapping_id={:?}; ",
             stream.pipe_wire_node_id(),
             stream.size(),
-            stream.position()
+            stream.position(),
+            stream.id(),
+            stream.mapping_id()
         );
         log::info!("Screencast stream: {}", line);
         info.push_str(&line);
@@ -41,6 +47,8 @@ pub fn extract_selected_stream(
             if let Some(st) = stream.source_type() {
                 is_window = matches!(st, SourceType::Window);
             }
+            stream_id = stream.id().map(ToOwned::to_owned);
+            mapping_id = stream.mapping_id().map(ToOwned::to_owned);
         }
     }
 
@@ -52,5 +60,7 @@ pub fn extract_selected_stream(
         height,
         is_window,
         stream_position,
+        stream_id,
+        mapping_id,
     })
 }
