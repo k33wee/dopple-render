@@ -59,7 +59,7 @@ pub async fn request_screencast(
             SelectSourcesOptions::default()
                 .set_cursor_mode(cursor_mode)
                 .set_sources(SourceType::Monitor | SourceType::Window)
-                .set_multiple(true)
+                .set_multiple(false)
                 .set_restore_token(restore_token.as_deref())
                 .set_persist_mode(PersistMode::DoNot),
         )
