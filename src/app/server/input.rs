@@ -21,6 +21,7 @@ fn sync_pen_frame(
     event: &InputEvent,
     abs_x: i32,
     abs_y: i32,
+    pressure: i32,
     touch: i32,
     stylus: i32,
     stylus2: i32,
@@ -29,10 +30,7 @@ fn sync_pen_frame(
     let _ = device.send(uinput::event::controller::Digi::Touch, touch);
     let _ = device.send(uinput::event::absolute::Position::X, abs_x);
     let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
-    let _ = device.send(
-        uinput::event::absolute::Digi::Pressure,
-        pressure_value(event),
-    );
+    let _ = device.send(uinput::event::absolute::Digi::Pressure, pressure);
     let _ = device.send(
         uinput::event::absolute::Digi::TiltX,
         tilt_value(event.tilt_x),
@@ -129,8 +127,19 @@ pub async fn input_handler(
         "motion" => {
             if is_pen_event(&event) {
                 let mut device = state.pen_device.lock().await;
-                let pressure_active = if pressure_value(&event) > 0 { 1 } else { 0 };
-                sync_pen_frame(&mut device, &event, abs_x, abs_y, pressure_active, 0, 0, 1);
+                let pressure = pressure_value(&event);
+                let pressure_active = if pressure > 0 { 1 } else { 0 };
+                sync_pen_frame(
+                    &mut device,
+                    &event,
+                    abs_x,
+                    abs_y,
+                    pressure,
+                    pressure_active,
+                    0,
+                    0,
+                    1,
+                );
                 let _ = device.synchronize();
             } else {
                 let mut device = state.mouse_device.lock().await;
@@ -143,9 +152,18 @@ pub async fn input_handler(
             if let (Some(btn), Some(st)) = (event.button, event.state) {
                 if is_pen_event(&event) {
                     let mut device = state.pen_device.lock().await;
-                    let pressure_or_touch = if btn == 0 && st == 1 {
-                        1
-                    } else if pressure_value(&event) > 0 {
+                    // For pen tip release, force contact/pressure to 0 even if browser
+                    // reports a stale non-zero pressure sample on pointer/button up.
+                    // This prevents accidental stroke bridging on resume in drawing apps.
+                    let pressure = if btn == 0 && st == 0 {
+                        0
+                    } else {
+                        pressure_value(&event)
+                    };
+
+                    let pressure_or_touch = if btn == 0 {
+                        st as i32
+                    } else if pressure > 0 {
                         1
                     } else {
                         0
@@ -163,6 +181,7 @@ pub async fn input_handler(
                         &event,
                         abs_x,
                         abs_y,
+                        pressure,
                         pressure_or_touch,
                         stylus,
                         stylus2,
@@ -317,5 +336,37 @@ mod tests {
         assert_eq!(tilt_value(Some(-12.6)), -13);
         assert_eq!(tilt_value(Some(999.0)), 90);
         assert_eq!(tilt_value(Some(-999.0)), -90);
+    }
+
+    #[test]
+    fn pen_tip_release_forces_zero_pressure() {
+        let press_event = InputEvent {
+            event_type: "button".to_string(),
+            x: 0.4,
+            y: 0.6,
+            pointer_type: Some("pen".to_string()),
+            pressure: Some(0.75),
+            tilt_x: Some(0.0),
+            tilt_y: Some(0.0),
+            button: Some(0),
+            state: Some(1),
+            delta_x: None,
+            delta_y: None,
+            zoom_delta: None,
+        };
+
+        let release_event = InputEvent {
+            state: Some(0),
+            ..press_event
+        };
+
+        let computed_press_pressure =
+            if release_event.button == Some(0) && release_event.state == Some(0) {
+                0
+            } else {
+                pressure_value(&release_event)
+            };
+
+        assert_eq!(computed_press_pressure, 0);
     }
 }

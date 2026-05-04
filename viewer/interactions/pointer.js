@@ -11,6 +11,15 @@ export function attachPointerInteractionHandlers({
   updateCursor,
   clearCursor,
 }) {
+  const makePenLiftPointer = (e) => ({
+    clientX: e.clientX,
+    clientY: e.clientY,
+    pointerType: "pen",
+    pressure: 0,
+    tiltX: typeof e.tiltX === "number" ? e.tiltX : 0,
+    tiltY: typeof e.tiltY === "number" ? e.tiltY : 0,
+  });
+
   streamImg.addEventListener("pointerdown", (e) => {
     if (!runtime.shouldHandlePointer(e)) return;
 
@@ -190,11 +199,15 @@ export function attachPointerInteractionHandlers({
       return;
     }
 
-    const mapped = sendMotion(e);
+    const start = runtime.pointerStarts.get(e.pointerId);
+    const pointerKind = (start && start.pointerType) || getPointerKind(e);
+    const releaseEvent =
+      pointerKind === "pen" ? makePenLiftPointer(e) : e;
+
+    const mapped = sendMotion(releaseEvent);
     updateCursor(e, mapped);
     runtime.clearLongPressTimer(e.pointerId);
 
-    const start = runtime.pointerStarts.get(e.pointerId);
     if (start) {
       const dt = Date.now() - start.t;
       const dx = e.clientX - start.x;
@@ -202,7 +215,7 @@ export function attachPointerInteractionHandlers({
       const moved = Math.hypot(dx, dy);
 
       if (start.dragging && start.dragDownSent) {
-        sendButtonAt(e, 0, 0);
+        sendButtonAt(releaseEvent, 0, 0);
       } else if (
         !start.contextFired &&
         dt <= runtime.tuning.tapMaxDurationMs &&
@@ -246,6 +259,14 @@ export function attachPointerInteractionHandlers({
   });
 
   streamImg.addEventListener("pointercancel", (e) => {
+    const start = runtime.pointerStarts.get(e.pointerId);
+    const pointerKind = (start && start.pointerType) || getPointerKind(e);
+    if (pointerKind === "pen") {
+      const releaseEvent = makePenLiftPointer(e);
+      sendMotion(releaseEvent);
+      sendButtonAt(releaseEvent, 0, 0);
+    }
+
     runtime.clearLongPressTimer(e.pointerId);
     runtime.activePointers.delete(e.pointerId);
     runtime.pointerStarts.delete(e.pointerId);
