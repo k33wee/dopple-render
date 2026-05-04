@@ -154,6 +154,15 @@ export function attachPointerInteractionHandlers({
     if (!runtime.activePointers.has(e.pointerId) && e.pointerType !== "mouse")
       return;
 
+    if (e.pointerType === "pen") {
+      runtime.debugPen("pointermove", {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        pressure: typeof e.pressure === "number" ? e.pressure : null,
+      });
+    }
+
     const active = runtime.activePointers.get(e.pointerId) || {
       pointerId: e.pointerId,
       pointerType: e.pointerType || "unknown",
@@ -425,11 +434,3 @@ export function attachPointerInteractionHandlers({
     streamImg.ontouchstart = streamImg.ontouchmove;
   }
 }
-    if (e.pointerType === "pen") {
-      runtime.debugPen("pointermove", {
-        pointerId: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        pressure: typeof e.pressure === "number" ? e.pressure : null,
-      });
-    }
