@@ -75,7 +75,10 @@ pub fn create_pen_uinput_device() -> uinput::Device {
         assert_eq!(uinput_sys::ui_set_evbit(fd, uinput_sys::EV_KEY), 0);
         assert_eq!(uinput_sys::ui_set_evbit(fd, uinput_sys::EV_ABS), 0);
         assert_eq!(uinput_sys::ui_set_keybit(fd, uinput_sys::BTN_TOOL_PEN), 0);
-        assert_eq!(uinput_sys::ui_set_keybit(fd, uinput_sys::BTN_TOOL_RUBBER), 0);
+        assert_eq!(
+            uinput_sys::ui_set_keybit(fd, uinput_sys::BTN_TOOL_RUBBER),
+            0
+        );
         assert_eq!(uinput_sys::ui_set_keybit(fd, uinput_sys::BTN_TOUCH), 0);
         assert_eq!(uinput_sys::ui_set_keybit(fd, uinput_sys::BTN_STYLUS), 0);
         assert_eq!(uinput_sys::ui_set_keybit(fd, uinput_sys::BTN_STYLUS2), 0);
@@ -105,7 +108,10 @@ pub fn create_pen_uinput_device() -> uinput::Device {
             &dev as *const _ as *const libc::c_void,
             mem::size_of::<uinput_sys::uinput_user_dev>(),
         );
-        assert_eq!(written as usize, mem::size_of::<uinput_sys::uinput_user_dev>());
+        assert_eq!(
+            written as usize,
+            mem::size_of::<uinput_sys::uinput_user_dev>()
+        );
 
         setup_abs_axis(fd, uinput_sys::ABS_X as u16, 0, 32767, 100);
         setup_abs_axis(fd, uinput_sys::ABS_Y as u16, 0, 32767, 100);

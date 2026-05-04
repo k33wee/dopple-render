@@ -22,7 +22,9 @@ impl Dispatch<ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1, ()> for Wa
 
             if let Some(cosmic_info) = &state.cosmic_info {
                 let cosmic_handle = cosmic_info.get_cosmic_toplevel(&toplevel, qh, ());
-                state.cosmic_to_ext.insert(cosmic_handle.id(), toplevel.id());
+                state
+                    .cosmic_to_ext
+                    .insert(cosmic_handle.id(), toplevel.id());
             }
         }
     }

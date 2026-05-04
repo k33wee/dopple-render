@@ -1,8 +1,8 @@
 use super::model::{AppModel, InteractionTuningProfile};
 use super::share::build_lan_url;
 use crate::app::Message;
-use cosmic::iced::widget::text::Wrapping;
 use cosmic::iced::Length;
+use cosmic::iced::widget::text::Wrapping;
 use cosmic::prelude::*;
 use cosmic::theme;
 use cosmic::widget;
@@ -188,9 +188,15 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
         );
     }
     if let Some(s) = &state.status {
-        content = content.push(widget::text(format!("Status: {}", s)).width(Length::Fill).size(13));
+        content = content.push(
+            widget::text(format!("Status: {}", s))
+                .width(Length::Fill)
+                .size(13),
+        );
     }
-    if state.sharing_port.is_some() && let Some(details) = &state.session_details {
+    if state.sharing_port.is_some()
+        && let Some(details) = &state.session_details
+    {
         content = content.push(widget::text(format!("Session details: {}", details)).size(12));
     }
 

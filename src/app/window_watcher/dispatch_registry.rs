@@ -20,12 +20,13 @@ impl Dispatch<wl_registry::WlRegistry, ()> for WatcherState {
         } = event
         {
             if interface == "zcosmic_toplevel_info_v1" {
-                let manager = registry.bind::<zcosmic_toplevel_info_v1::ZcosmicToplevelInfoV1, _, _>(
-                    name,
-                    version,
-                    qh,
-                    (),
-                );
+                let manager = registry
+                    .bind::<zcosmic_toplevel_info_v1::ZcosmicToplevelInfoV1, _, _>(
+                        name,
+                        version,
+                        qh,
+                        (),
+                    );
                 state.cosmic_info = Some(manager);
             }
 

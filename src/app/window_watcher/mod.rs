@@ -5,5 +5,5 @@ mod spawn;
 mod state;
 mod types;
 
-pub use types::WindowGeometry;
 pub use spawn::spawn_watcher;
+pub use types::WindowGeometry;

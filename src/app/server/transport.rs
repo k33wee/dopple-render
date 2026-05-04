@@ -38,7 +38,10 @@ pub fn start_axum_server(
         rt.block_on(async move {
             let app = axum::Router::new()
                 .route("/input", axum::routing::post(input_handler))
-                .route("/viewer-assets/{*path}", axum::routing::get(viewer_asset_handler))
+                .route(
+                    "/viewer-assets/{*path}",
+                    axum::routing::get(viewer_asset_handler),
+                )
                 .route("/viewer.html", axum::routing::get(viewer_handler))
                 .route("/", axum::routing::get(viewer_handler))
                 .layer(tower_http::cors::CorsLayer::permissive())

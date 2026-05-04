@@ -13,6 +13,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 ## What is currently implemented
 
 ### Core streaming
+
 - PipeWire portal screen capture integration.
 - GStreamer MJPEG stream pipeline.
 - Built-in HTTP proxy for browser stream playback.
@@ -20,6 +21,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Auto-generated viewer URL and QR code in applet popup.
 
 ### Remote input pipeline
+
 - Pointer event ingestion over HTTP JSON.
 - Absolute pointer mapping into host screen coordinates.
 - Left/middle/right button injection via uinput.
@@ -29,6 +31,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 ### Apple Pencil / touch interaction (implemented)
 
 #### Cursor and pointer control
+
 - Move virtual cursor with Pointer Events (`pointerType` aware).
 - Single tap / click.
 - Double tap / double click.
@@ -40,6 +43,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Double-tap-and-hold touch drag: second tap held down acts as left-button hold + move.
 
 #### Form and input controls
+
 - Check/uncheck checkboxes.
 - Radio button selection.
 - Select dropdown interaction.
@@ -48,11 +52,13 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - File input activation (tap to open picker flow on remote page).
 
 #### Device features
+
 - Apple Pencil pressure capture (`PointerEvent.pressure`) and forwarding.
 - Touch vs pen distinction in event payloads and handling.
 - Visual pointer feedback with pressure-responsive cursor size.
 
 ### Interaction customization
+
 - Applet profile selector:
   - Precision
   - Balanced (default)
@@ -63,10 +69,12 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - URL-level tuning params for custom gesture behavior.
 
 ### Browser-conflict mitigation
+
 - Viewer surface suppresses many native browser interactions (context menu, selection, dragstart, gesture events, etc.) to prioritize remote-control behavior.
 - Note: OS-level edge/system gestures (especially on iPadOS) cannot be fully disabled by web apps.
 
 ## Not fully implemented yet (known gaps)
+
 - Full accessibility validation (VoiceOver/ARIA/contrast audit).
 - Clipboard workflow overlays.
 - Back/forward/reload/tab/search UI layer.
@@ -112,6 +120,7 @@ cargo run
 ```
 
 ### 3) Use
+
 1. Click the Dopple Render panel icon.
 2. Choose an interaction profile (optional).
 3. Click **Start Mirroring**.
@@ -129,6 +138,7 @@ http://HOST:API_PORT/?port=STREAM_PORT&api=API_PORT&tap_ms=240&tap_move=10&long_
 ```
 
 Parameters:
+
 - `tap_move` (px): max movement for tap click.
 - `tap_ms` (ms): max duration for tap click.
 - `double_tap_ms` (ms): max interval for double-tap.
@@ -149,6 +159,7 @@ Pinch zoom is implemented as a deliberate two-finger mode lock: once the gesture
 ### Profile defaults
 
 Precision:
+
 - `tap_ms=220`
 - `tap_move=9`
 - `double_tap_ms=260`
@@ -163,6 +174,7 @@ Precision:
 - `touch_pan_mode=two_finger`
 
 Balanced:
+
 - `tap_ms=250`
 - `tap_move=12`
 - `double_tap_ms=300`
@@ -177,6 +189,7 @@ Balanced:
 - `touch_pan_mode=two_finger`
 
 Fast:
+
 - `tap_ms=300`
 - `tap_move=16`
 - `double_tap_ms=360`
@@ -203,7 +216,7 @@ The codebase is organized into focused modules with small files:
   - `geometry.js`: viewport-to-stream coordinate mapping helpers
   - `input-api.js`: `/input` transport helpers for motion/button/scroll/zoom
   - `cursor.js`: visual cursor rendering and updates
-  - `interaction-controller.js`: pointer, touch, drag, pan, and pinch gesture orchestration
+  - `interactions/controller.js`: pointer, touch, drag, pan, and pinch gesture orchestration
 
 - `src/app/ui/`
   - `application.rs`: app trait glue and panel/popup orchestration

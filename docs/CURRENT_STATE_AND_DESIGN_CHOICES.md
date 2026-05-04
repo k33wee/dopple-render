@@ -37,6 +37,7 @@ Primary target workflow:
 ### 2.3 Touch and Apple Pencil interaction model
 
 #### Pencil
+
 - pencil movement
 - pencil tap/click
 - pencil double tap/double click
@@ -47,6 +48,7 @@ Primary target workflow:
 - visual cursor feedback that reacts to pressure and tilt
 
 #### Finger touch
+
 - single-finger move without click
 - single-finger long press for right click
 - double-tap selection/activation
@@ -109,9 +111,11 @@ These are intentional behavior choices, not bugs.
 For finger input, single tap does not click.
 
 Reason:
+
 - on iPad Safari, single-finger touch was too likely to cause accidental selection or activation during navigation
 
 Current decision:
+
 - finger move = move cursor only
 - finger double tap = activate/click
 - finger double-tap-hold = left-button hold + drag
@@ -122,11 +126,13 @@ Current decision:
 Pinch-to-zoom is supported again, but not as a loose always-on interpretation of every two-finger gesture.
 
 Reason:
+
 - Safari/iPad gesture behavior was previously unreliable in this remote-control model
 - loose pinch detection conflicted with stable two-finger pan/scroll
 - deliberate mode locking reduces accidental zoom while preserving intentional zoom
 
 Current decision:
+
 - two-finger gestures start in an undecided state
 - if midpoint movement dominates, the gesture locks into pan/scroll
 - if finger-distance change dominates, the gesture locks into pinch zoom
@@ -137,9 +143,11 @@ Current decision:
 The viewer suppresses many browser-native interactions.
 
 Reason:
+
 - native selection, drag ghosts, context menus, and gesture handling interfered with remote desktop control
 
 Current decision:
+
 - prioritize remote-control semantics over native browser behavior inside the viewer surface
 
 ### 3.4 Profiles are tuned for iPad Safari use
@@ -203,10 +211,11 @@ Current dedicated docs:
 ## 7) Important implementation files
 
 ### Viewer and browser interaction
+
 - `viewer.html`
 - `viewer/`
   - `main.js`
-  - `interaction-controller.js`
+  - `interactions/controller.js`
   - `input-api.js`
   - `geometry.js`
   - `cursor.js`
@@ -215,11 +224,13 @@ Current dedicated docs:
   - `styles.css`
 
 ### Backend input model and injection
+
 - `src/app/server/input.rs`
 - `src/app/server/state.rs`
 - `src/app/screencast/runtime.rs`
 
 ### Applet UI and profile generation
+
 - `src/app/ui/model.rs`
 - `src/app/ui/share.rs`
 - `src/app/ui/popup.rs`
@@ -227,6 +238,7 @@ Current dedicated docs:
 - `src/app/ui/application.rs`
 
 ### Window and screen geometry tracking
+
 - `src/app/window_watcher/`
 
 ## 8) Recommended next priorities

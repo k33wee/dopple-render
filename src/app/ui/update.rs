@@ -80,7 +80,10 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     })
 }
 
-fn destroy_popup(model: &mut AppModel, id: cosmic::iced::window::Id) -> Task<cosmic::Action<Message>> {
+fn destroy_popup(
+    model: &mut AppModel,
+    id: cosmic::iced::window::Id,
+) -> Task<cosmic::Action<Message>> {
     if model.popup == Some(id) {
         log::debug!("Clearing popup state for id {:?}", id);
         model.popup = None;

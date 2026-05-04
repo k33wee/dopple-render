@@ -28,9 +28,18 @@ fn sync_pen_frame(
     let _ = device.send(uinput::event::controller::Digi::Touch, touch);
     let _ = device.send(uinput::event::absolute::Position::X, abs_x);
     let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
-    let _ = device.send(uinput::event::absolute::Digi::Pressure, pressure_value(event));
-    let _ = device.send(uinput::event::absolute::Digi::TiltX, tilt_value(event.tilt_x));
-    let _ = device.send(uinput::event::absolute::Digi::TiltY, tilt_value(event.tilt_y));
+    let _ = device.send(
+        uinput::event::absolute::Digi::Pressure,
+        pressure_value(event),
+    );
+    let _ = device.send(
+        uinput::event::absolute::Digi::TiltX,
+        tilt_value(event.tilt_x),
+    );
+    let _ = device.send(
+        uinput::event::absolute::Digi::TiltY,
+        tilt_value(event.tilt_y),
+    );
     let _ = device.send(uinput::event::controller::Digi::Stylus, stylus);
     let _ = device.send(uinput::event::controller::Digi::Stylus2, stylus2);
     let _ = device.send(uinput::event::controller::Digi::Pen, tool_pen);

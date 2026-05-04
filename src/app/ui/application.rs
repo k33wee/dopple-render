@@ -115,7 +115,8 @@ impl cosmic::Application for AppModel {
         if self.capturing {
             content = content.push(widget::text("Mirroring...").width(Length::Fill));
         } else {
-            content = content.push(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
+            content = content
+                .push(widget::button::text("Start Mirroring").on_press(Message::StartMirror));
         }
         if let Some(e) = &self.error {
             content = content.push(widget::text(format!("Error: {}", e)).width(Length::Fill));

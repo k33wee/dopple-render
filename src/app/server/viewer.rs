@@ -17,7 +17,9 @@ pub async fn viewer_asset_handler(Path(path): Path<String>) -> Result<Response, 
     }
 
     let asset_path = PathBuf::from("viewer").join(&path);
-    let content = fs::read(&asset_path).await.map_err(|_| StatusCode::NOT_FOUND)?;
+    let content = fs::read(&asset_path)
+        .await
+        .map_err(|_| StatusCode::NOT_FOUND)?;
 
     let content_type = match asset_path.extension().and_then(|ext| ext.to_str()) {
         Some("css") => "text/css; charset=utf-8",
