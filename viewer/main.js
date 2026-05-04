@@ -12,7 +12,7 @@ import { createInputApi } from "./input-api.js";
 import { createCursorController } from "./cursor.js";
 import { attachInteractionController } from "./interactions/controller.js";
 
-const { autoApi, interactionTuning } = parseViewerConfig(window.location.search);
+const { autoApi, penDebug, interactionTuning } = parseViewerConfig(window.location.search);
 const {
   container,
   streamImg,
@@ -101,6 +101,7 @@ function connectStream(url, apiPort) {
   attachInteractionController({
     streamImg,
     interactionTuning,
+    penDebug,
     sendMotion,
     sendButtonAt,
     sendScrollAt,
@@ -133,6 +134,21 @@ function connectStream(url, apiPort) {
     }, 5000);
 
     console.info("Interaction tuning:", interactionTuning);
+    if (penDebug) {
+      showInfo(
+        info,
+        `Pen debug enabled. Open console to inspect pen transitions.`,
+        false,
+      );
+      if (infoHideTimeout) {
+        window.clearTimeout(infoHideTimeout);
+      }
+      infoHideTimeout = window.setTimeout(() => {
+        hideInfo(info);
+        infoHideTimeout = null;
+      }, 7000);
+      console.info("pen-debug enabled via ?pen_debug=1");
+    }
   };
 
   streamImg.onerror = () => {

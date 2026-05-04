@@ -44,7 +44,8 @@ fn should_force_pen_lift(
     let dx = abs_x - last_abs_x;
     let dy = abs_y - last_abs_y;
     let dist_sq = (dx as i64 * dx as i64) + (dy as i64 * dy as i64);
-    let threshold_sq = (PEN_DISCONTINUITY_DISTANCE_PX as i64) * (PEN_DISCONTINUITY_DISTANCE_PX as i64);
+    let threshold_sq =
+        (PEN_DISCONTINUITY_DISTANCE_PX as i64) * (PEN_DISCONTINUITY_DISTANCE_PX as i64);
     dist_sq >= threshold_sq
 }
 
@@ -179,17 +180,7 @@ pub async fn input_handler(
 
                 if force_lift {
                     // Break stale stroke continuity before resuming at a far point.
-                    sync_pen_frame(
-                        &mut device,
-                        &event,
-                        abs_x,
-                        abs_y,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                    );
+                    sync_pen_frame(&mut device, &event, abs_x, abs_y, 0, 0, 0, 0, 0);
                     let _ = device.synchronize();
                 }
 
@@ -452,8 +443,19 @@ mod tests {
     fn discontinuity_detector_requires_contact_gap_and_large_jump() {
         let now = Instant::now();
 
-        assert!(!should_force_pen_lift(false, 100, 100, Some(now), 2000, 2000, 1000, now));
-        assert!(!should_force_pen_lift(true, 100, 100, None, 2000, 2000, 1000, now));
+        assert!(!should_force_pen_lift(
+            false,
+            100,
+            100,
+            Some(now),
+            2000,
+            2000,
+            1000,
+            now
+        ));
+        assert!(!should_force_pen_lift(
+            true, 100, 100, None, 2000, 2000, 1000, now
+        ));
         assert!(!should_force_pen_lift(
             true,
             100,

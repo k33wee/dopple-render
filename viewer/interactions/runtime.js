@@ -9,6 +9,7 @@ import { getPointerKind } from "../input-api.js";
 
 export function createInteractionRuntime({
   interactionTuning,
+  penDebug,
   sendButtonAt,
   sendScrollAt,
   sendZoomAt,
@@ -52,6 +53,13 @@ export function createInteractionRuntime({
       twoFingerModeLockRatio: 1.15,
       touchPanMode: interactionTuning.touchPanMode,
     },
+    penDebug: !!penDebug,
+  };
+
+  runtime.debugPen = (event, details = {}) => {
+    if (!runtime.penDebug) return;
+    const now = new Date().toISOString();
+    console.debug(`[pen-debug ${now}] ${event}`, details);
   };
 
   runtime.sendClickFromPointerEvent = (e, button) => {

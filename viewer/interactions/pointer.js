@@ -46,6 +46,12 @@ export function attachPointerInteractionHandlers({
 
     if (typeof x === "number" && typeof y === "number") {
       const releaseEvent = makePenLiftPointerAt(x, y, fallbackEvent);
+      runtime.debugPen("synthetic-release", {
+        pointerId,
+        x,
+        y,
+        reason: "releasePenPointer",
+      });
       sendMotion(releaseEvent);
       sendButtonAt(releaseEvent, 0, 0);
     }
@@ -59,6 +65,25 @@ export function attachPointerInteractionHandlers({
     if (!runtime.shouldHandlePointer(e)) return;
 
     if (e.pointerType === "pen") {
+      runtime.debugPen("pointerdown", {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        pressure: typeof e.pressure === "number" ? e.pressure : null,
+      });
+
+      // Always terminate any previous pen contact before starting a new
+      // pointerdown sequence. This avoids occasional stale-contact bridging
+      // where drawing apps connect the old endpoint to the resume point.
+      const preDownLift = makePenLiftPointer(e);
+      runtime.debugPen("predown-lift", {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+      });
+      sendMotion(preDownLift);
+      sendButtonAt(preDownLift, 0, 0);
+
       for (const [id, pointer] of runtime.activePointers.entries()) {
         if (id !== e.pointerId && pointer.pointerType === "pen") {
           releasePenPointer(id, e);
@@ -245,6 +270,14 @@ export function attachPointerInteractionHandlers({
     const start = runtime.pointerStarts.get(e.pointerId);
     const pointerKind = (start && start.pointerType) || getPointerKind(e);
     const isPenPointer = pointerKind === "pen";
+    if (isPenPointer) {
+      runtime.debugPen("pointerup", {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        pressure: typeof e.pressure === "number" ? e.pressure : null,
+      });
+    }
     const releaseEvent =
       isPenPointer ? makePenLiftPointer(e) : e;
 
@@ -313,6 +346,12 @@ export function attachPointerInteractionHandlers({
       (start && start.pointerType) ||
       getPointerKind(e);
     if (pointerKind === "pen") {
+      runtime.debugPen("pointercancel", {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        pressure: typeof e.pressure === "number" ? e.pressure : null,
+      });
       releasePenPointer(e.pointerId, e);
       runtime.maybeStartGestureMode();
       if (runtime.activePointers.size === 0) {
@@ -341,6 +380,12 @@ export function attachPointerInteractionHandlers({
   streamImg.addEventListener("pointerout", (e) => {
     const active = runtime.activePointers.get(e.pointerId);
     if (active && active.pointerType === "pen") {
+      runtime.debugPen("pointerout", {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        pressure: typeof e.pressure === "number" ? e.pressure : null,
+      });
       releasePenPointer(e.pointerId, e);
       runtime.maybeStartGestureMode();
       if (runtime.activePointers.size === 0) {
@@ -380,3 +425,11 @@ export function attachPointerInteractionHandlers({
     streamImg.ontouchstart = streamImg.ontouchmove;
   }
 }
+    if (e.pointerType === "pen") {
+      runtime.debugPen("pointermove", {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        pressure: typeof e.pressure === "number" ? e.pressure : null,
+      });
+    }

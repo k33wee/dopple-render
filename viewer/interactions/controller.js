@@ -6,6 +6,7 @@ import { attachPointerInteractionHandlers } from "./pointer.js";
 export function attachInteractionController({
   streamImg,
   interactionTuning,
+  penDebug,
   sendMotion,
   sendButtonAt,
   sendScrollAt,
@@ -15,6 +16,7 @@ export function attachInteractionController({
 }) {
   const runtime = createInteractionRuntime({
     interactionTuning,
+    penDebug,
     sendButtonAt,
     sendScrollAt,
     sendZoomAt,

@@ -9,10 +9,14 @@ export function readNumberParam(urlParams, name, defaultValue, min, max) {
 export function parseViewerConfig(search) {
     const urlParams = new URLSearchParams(search);
     const autoApi = urlParams.get('api');
+    const penDebug = ['1', 'true', 'yes', 'on'].includes(
+        (urlParams.get('pen_debug') || '').toLowerCase()
+    );
 
     return {
         urlParams,
         autoApi,
+        penDebug,
         interactionTuning: {
             tapMaxMovePx: readNumberParam(urlParams, 'tap_move', 12, 4, 64),
             tapMaxDurationMs: readNumberParam(urlParams, 'tap_ms', 250, 80, 700),
