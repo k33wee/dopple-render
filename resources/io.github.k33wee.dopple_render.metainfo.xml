@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.k33wee.dopple_render</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Dopple Render</name>
+  <summary>LAN screen mirroring applet for COSMIC panel</summary>
+  <developer id="io.github.k33wee">
+    <name>k33wee</name>
+  </developer>
+  <description>
+    <p>
+      Dopple Render is a COSMIC panel applet for sharing a screen or window over LAN,
+      viewing it in a browser, and remotely controlling pointer/touch/pen input.
+      It supports optional Secure LAN mode (HTTPS) and optional password-protected sessions.
+      Note: this applet only works on the COSMIC desktop environment.
+    </p>
+    <p>Features:</p>
+    <ul>
+      <li>PipeWire screencast capture for monitor and window sharing</li>
+      <li>Browser viewer with low-friction URL + QR code sharing</li>
+      <li>Remote pointer, click, scroll, and pinch-zoom control</li>
+      <li>Apple Pencil pressure/tilt forwarding and touch gesture profiles</li>
+      <li>Optional HTTPS self-signed LAN mode and password auth</li>
+    </ul>
+  </description>
+  <icon type="stock">io.github.k33wee.dopple_render</icon>
+  <launchable type="desktop-id">io.github.k33wee.dopple_render.desktop</launchable>
+  <url type="homepage">https://github.com/k33wee/dopple-render</url>
+  <url type="bugtracker">https://github.com/k33wee/dopple-render/issues</url>
+  <url type="vcs-browser">https://github.com/k33wee/dopple-render</url>
+  <provides>
+    <id>com.system76.CosmicApplet</id>
+    <binary>cosmic-applet-dopple-render</binary>
+  </provides>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </recommends>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>screen</keyword>
+    <keyword>mirror</keyword>
+    <keyword>stream</keyword>
+    <keyword>remote</keyword>
+    <keyword>input</keyword>
+    <keyword>applet</keyword>
+    <keyword>COSMIC</keyword>
+    <keyword>Wayland</keyword>
+  </keywords>
+  <content_rating type="oars-1.1" />
+</component>

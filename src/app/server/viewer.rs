@@ -2,17 +2,24 @@ use super::AppState;
 use axum::extract::Path;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
-use std::path::PathBuf;
-use tokio::fs;
-use tokio::io::AsyncReadExt;
-use tokio::io::AsyncWriteExt;
+use rust_embed::RustEmbed;
+use tokio::io::AsyncBufReadExt;
+use tokio::time::{Duration, sleep};
 use tokio_util::io::ReaderStream;
 
+const VIEWER_HTML: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/viewer.html"));
+
+#[derive(RustEmbed)]
+#[folder = "viewer/"]
+struct ViewerAssets;
+
+const GST_CONNECT_RETRIES: usize = 25;
+const GST_CONNECT_RETRY_DELAY_MS: u64 = 120;
+const DEFAULT_MULTIPART_CONTENT_TYPE: &str =
+    "multipart/x-mixed-replace; boundary=ThisRandomString";
+
 pub async fn viewer_handler() -> Result<Html<String>, StatusCode> {
-    match fs::read_to_string("viewer.html").await {
-        Ok(content) => Ok(Html(content)),
-        Err(_) => Err(StatusCode::NOT_FOUND),
-    }
+    Ok(Html(VIEWER_HTML.to_string()))
 }
 
 pub async fn viewer_asset_handler(Path(path): Path<String>) -> Result<Response, StatusCode> {
@@ -20,12 +27,13 @@ pub async fn viewer_asset_handler(Path(path): Path<String>) -> Result<Response, 
         return Err(StatusCode::NOT_FOUND);
     }
 
-    let asset_path = PathBuf::from("viewer").join(&path);
-    let content = fs::read(&asset_path)
-        .await
-        .map_err(|_| StatusCode::NOT_FOUND)?;
+    let asset = ViewerAssets::get(&path).ok_or(StatusCode::NOT_FOUND)?;
+    let content = asset.data;
 
-    let content_type = match asset_path.extension().and_then(|ext| ext.to_str()) {
+    let content_type = match std::path::Path::new(&path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+    {
         Some("css") => "text/css; charset=utf-8",
         Some("js") => "text/javascript; charset=utf-8",
         Some("html") => "text/html; charset=utf-8",
@@ -37,7 +45,7 @@ pub async fn viewer_asset_handler(Path(path): Path<String>) -> Result<Response, 
     let mut headers = HeaderMap::new();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
 
-    Ok((headers, content).into_response())
+    Ok((headers, content.to_vec()).into_response())
 }
 
 pub async fn stream_handler(
@@ -48,44 +56,60 @@ pub async fn stream_handler(
         return Err(StatusCode::UNAUTHORIZED);
     }
 
-    let mut gst_stream = tokio::net::TcpStream::connect(("127.0.0.1", state.gst_port))
+    let gst_stream = connect_gst_stream_with_retry(state.gst_port).await?;
+
+    let mut stream_reader = tokio::io::BufReader::new(gst_stream);
+    let mut proxied_content_type = DEFAULT_MULTIPART_CONTENT_TYPE.to_string();
+
+    // Some pipelines may prepend an HTTP status header, while others emit
+    // multipart bytes directly. Strip only when an HTTP preamble is present.
+    let prefix = stream_reader
+        .fill_buf()
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
 
-    // Trigger multipart stream from tcpserversink.
-    gst_stream
-        .write_all(b"GET / HTTP/1.0\r\n\r\n")
-        .await
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if prefix.starts_with(b"HTTP/") {
+        let mut total_header_bytes = 0usize;
+        loop {
+            let mut line = Vec::new();
+            let n = stream_reader
+                .read_until(b'\n', &mut line)
+                .await
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+            if n == 0 {
+                return Err(StatusCode::SERVICE_UNAVAILABLE);
+            }
 
-    // tcpserversink returns an HTTP-ish header before multipart bytes; consume it
-    // so we don't forward nested status lines into the browser response body.
-    let mut header_buf = Vec::with_capacity(1024);
-    let mut byte = [0u8; 1];
-    loop {
-        let n = gst_stream
-            .read(&mut byte)
-            .await
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-        if n == 0 {
-            return Err(StatusCode::SERVICE_UNAVAILABLE);
-        }
-        header_buf.push(byte[0]);
-        if header_buf.ends_with(b"\r\n\r\n") || header_buf.ends_with(b"\n\n") {
-            break;
-        }
-        if header_buf.len() > 16 * 1024 {
-            return Err(StatusCode::SERVICE_UNAVAILABLE);
+            total_header_bytes += n;
+            if total_header_bytes > 16 * 1024 {
+                return Err(StatusCode::SERVICE_UNAVAILABLE);
+            }
+
+            let line_str = String::from_utf8_lossy(&line);
+            let line_trim = line_str.trim();
+            let lower = line_trim.to_ascii_lowercase();
+            if lower.starts_with("content-type:") {
+                let value = line_trim
+                    .split_once(':')
+                    .map(|(_, v)| v.trim())
+                    .unwrap_or(DEFAULT_MULTIPART_CONTENT_TYPE);
+                if !value.is_empty() {
+                    proxied_content_type = value.to_string();
+                }
+            }
+
+            if line == b"\n" || line == b"\r\n" {
+                break;
+            }
         }
     }
 
-    let body = axum::body::Body::from_stream(ReaderStream::new(gst_stream));
+    let body = axum::body::Body::from_stream(ReaderStream::new(stream_reader));
 
     let mut headers = HeaderMap::new();
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("multipart/x-mixed-replace; boundary=ThisRandomString"),
-    );
+    let content_type = HeaderValue::from_str(&proxied_content_type)
+        .unwrap_or_else(|_| HeaderValue::from_static(DEFAULT_MULTIPART_CONTENT_TYPE));
+    headers.insert(header::CONTENT_TYPE, content_type);
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-cache, private"),
@@ -93,4 +117,29 @@ pub async fn stream_handler(
     headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
 
     Ok((StatusCode::OK, headers, body).into_response())
+}
+
+async fn connect_gst_stream_with_retry(
+    gst_port: u16,
+) -> Result<tokio::net::TcpStream, StatusCode> {
+    for attempt in 0..GST_CONNECT_RETRIES {
+        match tokio::net::TcpStream::connect(("127.0.0.1", gst_port)).await {
+            Ok(stream) => return Ok(stream),
+            Err(err) => {
+                if attempt + 1 == GST_CONNECT_RETRIES {
+                    log::error!(
+                        "Failed to connect to local gst stream on port {} after {} attempts: {}",
+                        gst_port,
+                        GST_CONNECT_RETRIES,
+                        err
+                    );
+                    return Err(StatusCode::SERVICE_UNAVAILABLE);
+                }
+
+                sleep(Duration::from_millis(GST_CONNECT_RETRY_DELAY_MS)).await;
+            }
+        }
+    }
+
+    Err(StatusCode::SERVICE_UNAVAILABLE)
 }

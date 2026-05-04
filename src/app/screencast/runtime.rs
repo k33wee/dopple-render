@@ -1,12 +1,19 @@
 use std::ffi::CString;
+use std::io::{BufRead, BufReader};
 use std::mem;
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-pub fn spawn_gstreamer(fd: i32, node_id: u32, gst_port: u16) -> Result<u32, String> {
+pub struct GstreamerProcess {
+    pub pid: u32,
+    pub stderr_lines: Arc<Mutex<Vec<String>>>,
+}
+
+pub fn spawn_gstreamer(fd: i32, node_id: u32, gst_port: u16) -> Result<GstreamerProcess, String> {
     let gst_launch = "gst-launch-1.0";
-    let child = Command::new(gst_launch)
+    let mut child = Command::new(gst_launch)
         .arg("pipewiresrc")
         .arg(format!("fd={}", fd))
         .arg(format!("path={}", node_id))
@@ -24,9 +31,27 @@ pub fn spawn_gstreamer(fd: i32, node_id: u32, gst_port: u16) -> Result<u32, Stri
         .spawn()
         .map_err(|e| e.to_string())?;
 
+    let stderr_lines = Arc::new(Mutex::new(Vec::new()));
+    if let Some(stderr) = child.stderr.take() {
+        let stderr_lines_clone = Arc::clone(&stderr_lines);
+        thread::spawn(move || {
+            let reader = BufReader::new(stderr);
+            for line in reader.lines().map_while(Result::ok) {
+                log::warn!("gst-launch: {}", line);
+                if let Ok(mut lines) = stderr_lines_clone.lock() {
+                    lines.push(line);
+                    if lines.len() > 40 {
+                        let excess = lines.len() - 40;
+                        lines.drain(0..excess);
+                    }
+                }
+            }
+        });
+    }
+
     let pid = child.id();
     std::mem::forget(child);
-    Ok(pid)
+    Ok(GstreamerProcess { pid, stderr_lines })
 }
 
 pub fn create_mouse_uinput_device() -> uinput::Device {

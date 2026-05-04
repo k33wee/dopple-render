@@ -8,6 +8,7 @@ use ashpd::desktop::screencast::{
 };
 use std::net::TcpListener;
 use std::os::fd::IntoRawFd;
+use std::time::{Duration, Instant};
 
 use crate::app::MirrorResult;
 use crate::app::server::{
@@ -16,7 +17,12 @@ use crate::app::server::{
 use crate::app::window_watcher::spawn_watcher;
 
 use metadata::extract_selected_stream;
-use runtime::{create_mouse_uinput_device, create_pen_uinput_device, spawn_gstreamer};
+use runtime::{
+    GstreamerProcess, create_mouse_uinput_device, create_pen_uinput_device, spawn_gstreamer,
+};
+
+const GST_READY_TIMEOUT: Duration = Duration::from_secs(10);
+const GST_READY_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
 pub async fn request_screencast(
     restore_token: Option<String>,
@@ -99,7 +105,8 @@ pub async fn request_screencast(
             let gst_port = listener.local_addr().unwrap().port();
             drop(listener);
 
-            let pid = spawn_gstreamer(fd, selected.node_id, gst_port)?;
+            let gst = spawn_gstreamer(fd, selected.node_id, gst_port)?;
+            wait_for_gstreamer_ready(gst_port, &gst)?;
             let mouse_uinput_dev = create_mouse_uinput_device();
             let pen_uinput_dev = create_pen_uinput_device();
 
@@ -138,7 +145,7 @@ pub async fn request_screencast(
 
             info.push_str(&format!(
                 "stream_path=/stream; api_port={}; pid={}; security_mode={:?}; ",
-                api_port, pid, security_mode
+                api_port, gst.pid, security_mode
             ));
 
             if let Some(tls) = &tls_status {
@@ -154,7 +161,7 @@ pub async fn request_screencast(
                 info,
                 Some(api_port),
                 Some(api_port),
-                Some(pid),
+                Some(gst.pid),
                 security_mode,
                 tls_status,
                 new_restore_token,
@@ -162,5 +169,31 @@ pub async fn request_screencast(
             ))
         }
         Err(e) => Err(format!("Failed to open PipeWire remote: {}", e)),
+    }
+}
+
+fn wait_for_gstreamer_ready(gst_port: u16, gst: &GstreamerProcess) -> Result<(), String> {
+    let start = Instant::now();
+    loop {
+        if std::net::TcpStream::connect(("127.0.0.1", gst_port)).is_ok() {
+            return Ok(());
+        }
+
+        if start.elapsed() >= GST_READY_TIMEOUT {
+            let stderr_summary = gst
+                .stderr_lines
+                .lock()
+                .ok()
+                .map(|lines| lines.join(" | "))
+                .filter(|text| !text.is_empty())
+                .unwrap_or_else(|| "no gst stderr captured".to_string());
+
+            return Err(format!(
+                "GStreamer stream did not become ready on port {} within {:?}. gst stderr: {}",
+                gst_port, GST_READY_TIMEOUT, stderr_summary
+            ));
+        }
+
+        std::thread::sleep(GST_READY_POLL_INTERVAL);
     }
 }

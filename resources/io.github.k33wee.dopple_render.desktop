@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Dopple Render
+Comment=Screen mirroring applet for COSMIC
+Type=Application
+Icon=io.github.k33wee.dopple_render-symbolic
+Exec=cosmic-applet-dopple-render
+Terminal=false
+StartupNotify=true
+Categories=Utility;X-Cosmic;X-Iced;
+NoDisplay=true
+X-CosmicApplet=true
+X-CosmicHoverPopup=Auto

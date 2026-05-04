@@ -106,7 +106,7 @@ impl cosmic::Application for AppModel {
             .applet
             .applet_tooltip::<Message>(
                 btn,
-                "Screen mirroring",
+                "Dopple Render",
                 self.popup.is_some(),
                 Message::Surface,
                 None,

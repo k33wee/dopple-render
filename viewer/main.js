@@ -24,6 +24,8 @@ const {
   authError,
 } = getViewerDom();
 let infoHideTimeout = null;
+let reconnectTimeout = null;
+let reconnectAttempts = 0;
 
 bootstrapAuthAndConnect().catch((err) => {
   console.error(err);
@@ -92,7 +94,7 @@ function connectStream(url, apiPort) {
     streamImg,
   });
 
-  streamImg.src = `${url}?t=${Date.now()}`;
+  setStreamSource(url);
   container.classList.add("visible");
 
   attachInteractionController({
@@ -107,6 +109,12 @@ function connectStream(url, apiPort) {
   });
 
   streamImg.onload = () => {
+    reconnectAttempts = 0;
+    if (reconnectTimeout) {
+      window.clearTimeout(reconnectTimeout);
+      reconnectTimeout = null;
+    }
+
     showInfo(info, `Connected to stream: ${url}`, false);
 
     if (infoHideTimeout) {
@@ -127,11 +135,23 @@ function connectStream(url, apiPort) {
       infoHideTimeout = null;
     }
 
+    const nextDelayMs = Math.min(2000, 250 + reconnectAttempts * 250);
     showInfo(
       info,
-      "Failed to connect to stream. Make sure the applet is running and sharing.",
+      `Stream unavailable (retrying in ${Math.round(nextDelayMs / 1000)}s)...`,
       true,
     );
-    container.classList.remove("visible");
+
+    if (!reconnectTimeout) {
+      reconnectTimeout = window.setTimeout(() => {
+        reconnectTimeout = null;
+        reconnectAttempts += 1;
+        setStreamSource(url);
+      }, nextDelayMs);
+    }
   };
+}
+
+function setStreamSource(url) {
+  streamImg.src = `${url}?t=${Date.now()}`;
 }

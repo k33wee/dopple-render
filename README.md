@@ -264,6 +264,45 @@ The codebase is organized into focused modules with small files:
 - Ensure firewall allows dynamic stream/control ports.
 - If scroll doesn’t work, verify uinput permissions and kernel input support.
 
+## Build/Install with just
+
+This project includes a `just` workflow for applet packaging-style install/uninstall.
+
+### Dependencies
+
+- `just`
+- Build dependencies for libcosmic + media stack (see dependency section above)
+
+### Commands
+
+```bash
+# build release binary
+just build
+
+# install applet files (default prefix: /usr)
+sudo just install
+
+# uninstall installed applet files
+sudo just uninstall
+```
+
+### Custom prefix
+
+Use a custom install root (useful for packaging/Flatpak staging):
+
+```bash
+sudo just prefix=/app install
+sudo just prefix=/app uninstall
+```
+
+Installed artifacts include:
+
+- binary wrapper name: `cosmic-applet-dopple-render`
+- launcher script: `cosmic-applet-dopple-render.sh`
+- desktop file: `io.github.k33wee.dopple_render.desktop`
+- metainfo: `io.github.k33wee.dopple_render.metainfo.xml`
+- icon: `io.github.k33wee.dopple_render(.svg, -symbolic.svg)`
+
 ## License
 
 Project license information goes here.
