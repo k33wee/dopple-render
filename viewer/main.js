@@ -1,5 +1,5 @@
 import { parseViewerConfig } from "./config.js";
-import { getViewerDom, showInfo } from "./dom.js";
+import { getViewerDom, hideInfo, showInfo } from "./dom.js";
 import { createInputApi } from "./input-api.js";
 import { createCursorController } from "./cursor.js";
 import { attachInteractionController } from "./interactions/controller.js";
@@ -8,6 +8,7 @@ const { autoPort, autoApi, interactionTuning } = parseViewerConfig(
   window.location.search,
 );
 const { container, streamImg, cursor, info } = getViewerDom();
+let infoHideTimeout = null;
 
 if (!autoPort) {
   showInfo(info, "Missing ?port= query parameter in URL.", true);
@@ -49,10 +50,25 @@ function connectStream(url, apiPort) {
 
   streamImg.onload = () => {
     showInfo(info, `Connected to stream: ${url}`, false);
+
+    if (infoHideTimeout) {
+      window.clearTimeout(infoHideTimeout);
+    }
+
+    infoHideTimeout = window.setTimeout(() => {
+      hideInfo(info);
+      infoHideTimeout = null;
+    }, 5000);
+
     console.info("Interaction tuning:", interactionTuning);
   };
 
   streamImg.onerror = () => {
+    if (infoHideTimeout) {
+      window.clearTimeout(infoHideTimeout);
+      infoHideTimeout = null;
+    }
+
     showInfo(
       info,
       "Failed to connect to stream. Make sure the applet is running and sharing.",

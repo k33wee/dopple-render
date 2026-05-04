@@ -9,5 +9,11 @@ export function getViewerDom() {
 
 export function showInfo(infoElement, message, isError) {
     infoElement.textContent = message;
-    infoElement.className = isError ? 'error' : 'info';
+    infoElement.classList.remove('error', 'info', 'hidden');
+    infoElement.classList.add(isError ? 'error' : 'info');
+}
+
+export function hideInfo(infoElement) {
+    infoElement.textContent = '';
+    infoElement.classList.add('hidden');
 }

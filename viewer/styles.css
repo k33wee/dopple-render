@@ -96,6 +96,10 @@ h1 {
     pointer-events: none;
 }
 
+#info.hidden {
+    display: none;
+}
+
 #info.error {
     color: #ff8888;
     background: rgba(40, 0, 0, 0.8);
