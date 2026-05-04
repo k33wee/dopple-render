@@ -67,3 +67,56 @@ pub struct AppModel {
     pub(super) require_password: bool,
     pub(super) password_input: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::InteractionTuningProfile;
+
+    #[test]
+    fn profile_labels_are_stable() {
+        assert_eq!(InteractionTuningProfile::Precision.label(), "Precision");
+        assert_eq!(InteractionTuningProfile::Balanced.label(), "Balanced");
+        assert_eq!(InteractionTuningProfile::Fast.label(), "Fast");
+    }
+
+    #[test]
+    fn profile_all_contains_expected_order() {
+        assert_eq!(
+            InteractionTuningProfile::ALL,
+            [
+                InteractionTuningProfile::Precision,
+                InteractionTuningProfile::Balanced,
+                InteractionTuningProfile::Fast,
+            ]
+        );
+    }
+
+    #[test]
+    fn profile_query_strings_contain_required_parameters() {
+        for profile in InteractionTuningProfile::ALL {
+            let qs = profile.query_string();
+            assert!(qs.contains("tap_ms="));
+            assert!(qs.contains("tap_move="));
+            assert!(qs.contains("double_tap_ms="));
+            assert!(qs.contains("double_tap_move="));
+            assert!(qs.contains("long_press_ms="));
+            assert!(qs.contains("drag_px="));
+            assert!(qs.contains("drag_px_touch="));
+            assert!(qs.contains("drag_px_pen="));
+            assert!(qs.contains("pan_scale="));
+            assert!(qs.contains("pinch_scale="));
+            assert!(qs.contains("pinch_activation_px="));
+            assert!(qs.contains("touch_pan_mode=two_finger"));
+        }
+    }
+
+    #[test]
+    fn profile_query_strings_are_distinct() {
+        let p = InteractionTuningProfile::Precision.query_string();
+        let b = InteractionTuningProfile::Balanced.query_string();
+        let f = InteractionTuningProfile::Fast.query_string();
+        assert_ne!(p, b);
+        assert_ne!(b, f);
+        assert_ne!(p, f);
+    }
+}

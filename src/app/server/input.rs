@@ -251,3 +251,71 @@ pub async fn input_handler(
     }
     axum::http::StatusCode::OK
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event_with_pressure_and_tilt(
+        pressure: Option<f64>,
+        tilt_x: Option<f64>,
+        tilt_y: Option<f64>,
+    ) -> InputEvent {
+        InputEvent {
+            event_type: "motion".to_string(),
+            x: 0.0,
+            y: 0.0,
+            pointer_type: Some("pen".to_string()),
+            pressure,
+            tilt_x,
+            tilt_y,
+            button: None,
+            state: None,
+            delta_x: None,
+            delta_y: None,
+            zoom_delta: None,
+        }
+    }
+
+    #[test]
+    fn detects_pen_event_only_for_pen_pointer_type() {
+        let pen = InputEvent {
+            pointer_type: Some("pen".to_string()),
+            ..event_with_pressure_and_tilt(None, None, None)
+        };
+        let mouse = InputEvent {
+            pointer_type: Some("mouse".to_string()),
+            ..event_with_pressure_and_tilt(None, None, None)
+        };
+        let none = InputEvent {
+            pointer_type: None,
+            ..event_with_pressure_and_tilt(None, None, None)
+        };
+
+        assert!(is_pen_event(&pen));
+        assert!(!is_pen_event(&mouse));
+        assert!(!is_pen_event(&none));
+    }
+
+    #[test]
+    fn pressure_value_is_clamped_and_scaled() {
+        let low = event_with_pressure_and_tilt(Some(-1.0), None, None);
+        let mid = event_with_pressure_and_tilt(Some(0.5), None, None);
+        let high = event_with_pressure_and_tilt(Some(2.0), None, None);
+        let missing = event_with_pressure_and_tilt(None, None, None);
+
+        assert_eq!(pressure_value(&low), 0);
+        assert_eq!(pressure_value(&missing), 0);
+        assert_eq!(pressure_value(&mid), 2048);
+        assert_eq!(pressure_value(&high), 4095);
+    }
+
+    #[test]
+    fn tilt_value_is_rounded_and_clamped() {
+        assert_eq!(tilt_value(None), 0);
+        assert_eq!(tilt_value(Some(12.6)), 13);
+        assert_eq!(tilt_value(Some(-12.6)), -13);
+        assert_eq!(tilt_value(Some(999.0)), 90);
+        assert_eq!(tilt_value(Some(-999.0)), -90);
+    }
+}

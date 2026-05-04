@@ -185,3 +185,102 @@ pub struct InputEvent {
     pub delta_y: Option<f64>,
     pub zoom_delta: Option<f64>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cookie_headers(value: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, value.parse().unwrap());
+        headers
+    }
+
+    #[test]
+    fn auth_state_without_password_allows_access_and_no_session_creation() {
+        let auth = AuthState::new(None).expect("auth state");
+        assert!(!auth.password_required());
+        assert!(auth.verify_password("anything"));
+        assert!(auth.create_session().is_none());
+        assert!(auth.is_authorized_headers(&HeaderMap::new()));
+    }
+
+    #[test]
+    fn auth_state_with_password_requires_valid_credentials_and_session() {
+        let auth = AuthState::new(Some("secret-pass".to_string())).expect("auth state");
+
+        assert!(auth.password_required());
+        assert!(auth.verify_password("secret-pass"));
+        assert!(!auth.verify_password("wrong-pass"));
+        assert!(!auth.is_authorized_headers(&HeaderMap::new()));
+
+        let token = auth.create_session().expect("session token");
+        let headers = cookie_headers(&format!("dr_session={token}"));
+        assert!(auth.is_authorized_headers(&headers));
+
+        auth.clear_session(&token);
+        assert!(!auth.is_authorized_headers(&headers));
+    }
+
+    #[test]
+    fn create_session_returns_hex_token_of_expected_size() {
+        let auth = AuthState::new(Some("pw".to_string())).expect("auth state");
+        let token = auth.create_session().expect("session token");
+        assert_eq!(token.len(), 64);
+        assert!(
+            token
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        );
+    }
+
+    #[test]
+    fn authorization_rejects_wrong_cookie_name() {
+        let auth = AuthState::new(Some("pw".to_string())).expect("auth state");
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, "other_cookie=abc".parse().unwrap());
+        assert!(!auth.is_authorized_headers(&headers));
+    }
+
+    #[test]
+    fn verify_password_fails_for_invalid_stored_hash() {
+        let auth = AuthState {
+            password_hash: Some("not-a-valid-argon2-hash".to_string()),
+            sessions: Arc::new(Mutex::new(HashMap::new())),
+        };
+        assert!(!auth.verify_password("pw"));
+    }
+
+    #[test]
+    fn session_token_parsing_works_with_multi_cookie_header() {
+        let auth = AuthState::new(Some("pw".to_string())).expect("auth state");
+        let headers = cookie_headers("theme=dark; dr_session=abc123; another=1");
+        assert_eq!(
+            auth.session_token_from_headers(&headers).as_deref(),
+            Some("abc123")
+        );
+    }
+
+    #[test]
+    fn bytes_to_hex_produces_lowercase_hex() {
+        assert_eq!(bytes_to_hex(&[0x00, 0x0f, 0xab, 0xff]), "000fabff");
+    }
+
+    #[test]
+    fn auth_cookie_headers_include_expected_attributes() {
+        let secure = auth_cookie_header("tok", true);
+        assert!(secure.contains("dr_session=tok"));
+        assert!(secure.contains("HttpOnly"));
+        assert!(secure.contains("SameSite=Lax"));
+        assert!(secure.contains("Max-Age="));
+        assert!(secure.contains("Secure"));
+
+        let insecure = auth_cookie_header("tok", false);
+        assert!(!insecure.contains("; Secure"));
+
+        let clear_secure = clear_auth_cookie_header(true);
+        assert!(clear_secure.contains("dr_session="));
+        assert!(clear_secure.contains("Max-Age=0"));
+        assert!(clear_secure.contains("Secure"));
+    }
+}

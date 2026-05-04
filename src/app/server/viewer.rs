@@ -140,3 +140,65 @@ async fn connect_gst_stream_with_retry(gst_port: u16) -> Result<tokio::net::TcpS
 
     Err(StatusCode::SERVICE_UNAVAILABLE)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::to_bytes;
+
+    #[tokio::test]
+    async fn viewer_handler_returns_embedded_html() {
+        let html = viewer_handler().await.expect("viewer html").0;
+        assert!(html.contains("<title>Dopple Render</title>"));
+        assert!(html.contains("/viewer-assets/main.js"));
+        assert!(html.contains("id=\"auth-overlay\""));
+    }
+
+    #[tokio::test]
+    async fn viewer_asset_handler_serves_js_with_expected_content_type() {
+        let response = viewer_asset_handler(Path("main.js".to_string()))
+            .await
+            .expect("asset response");
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let headers = response.headers();
+        assert_eq!(
+            headers
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("text/javascript; charset=utf-8")
+        );
+
+        let body = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body bytes");
+        assert!(!body.is_empty());
+    }
+
+    #[tokio::test]
+    async fn viewer_asset_handler_serves_css_with_expected_content_type() {
+        let response = viewer_asset_handler(Path("styles.css".to_string()))
+            .await
+            .expect("asset response");
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let headers = response.headers();
+        assert_eq!(
+            headers
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("text/css; charset=utf-8")
+        );
+    }
+
+    #[tokio::test]
+    async fn viewer_asset_handler_blocks_invalid_paths() {
+        let dotdot = viewer_asset_handler(Path("../secrets".to_string())).await;
+        let backslash = viewer_asset_handler(Path("..\\secrets".to_string())).await;
+        let missing = viewer_asset_handler(Path("does-not-exist.js".to_string())).await;
+
+        assert!(matches!(dotdot, Err(StatusCode::NOT_FOUND)));
+        assert!(matches!(backslash, Err(StatusCode::NOT_FOUND)));
+        assert!(matches!(missing, Err(StatusCode::NOT_FOUND)));
+    }
+}
