@@ -1,5 +1,5 @@
-import { distance, midpoint, makePseudoPointer } from "./geometry.js";
-import { getPointerKind } from "./input-api.js";
+import { distance, midpoint, makePseudoPointer } from "../geometry.js";
+import { getPointerKind } from "../input-api.js";
 import { preventEvt } from "./native.js";
 
 export function attachPointerInteractionHandlers({

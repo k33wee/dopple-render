@@ -1,4 +1,4 @@
-import { touchListMidpoint, touchListDistance } from "./geometry.js";
+import { touchListMidpoint, touchListDistance } from "../geometry.js";
 import { preventEvt } from "./native.js";
 
 export function attachTouchInteractionHandlers({ streamImg, runtime }) {
