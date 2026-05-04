@@ -271,10 +271,7 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
         && let Some(tls_status) = &state.tls_status
     {
         let tls_note = if tls_status.reused_existing {
-            format!(
-                "TLS certificate in use: {}",
-                tls_status.cert_path.display()
-            )
+            format!("TLS certificate in use: {}", tls_status.cert_path.display())
         } else {
             format!(
                 "Generated TLS certificate: {}",

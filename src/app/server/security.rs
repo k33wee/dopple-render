@@ -18,8 +18,8 @@ impl ServerSecurityMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            ServerSecurityMode::InsecureHttp => "Standard LAN (HTTP)",
-            ServerSecurityMode::SecureLanTls => "Secure LAN (HTTPS)",
+            ServerSecurityMode::InsecureHttp => "HTTP (insecure)",
+            ServerSecurityMode::SecureLanTls => "HTTPS",
         }
     }
 }
@@ -61,8 +61,8 @@ pub fn ensure_lan_tls_certificate() -> Result<TlsStatus, String> {
             .push(rcgen::SanType::IpAddress(parsed_ip));
     }
 
-    let key_pair = rcgen::KeyPair::generate()
-        .map_err(|e| format!("Failed to generate TLS keypair: {}", e))?;
+    let key_pair =
+        rcgen::KeyPair::generate().map_err(|e| format!("Failed to generate TLS keypair: {}", e))?;
     let cert = params
         .self_signed(&key_pair)
         .map_err(|e| format!("Failed to generate self-signed certificate: {}", e))?;
@@ -74,13 +74,8 @@ pub fn ensure_lan_tls_certificate() -> Result<TlsStatus, String> {
             e
         )
     })?;
-    fs::write(&key_path, key_pair.serialize_pem()).map_err(|e| {
-        format!(
-            "Failed to write TLS key {}: {}",
-            key_path.display(),
-            e
-        )
-    })?;
+    fs::write(&key_path, key_pair.serialize_pem())
+        .map_err(|e| format!("Failed to write TLS key {}: {}", key_path.display(), e))?;
 
     Ok(TlsStatus {
         cert_path,

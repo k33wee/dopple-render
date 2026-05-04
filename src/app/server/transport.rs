@@ -1,8 +1,8 @@
+use super::viewer::stream_handler;
 use super::{
     AppState, ServerSecurityMode, TlsStatus, auth_login_handler, auth_logout_handler,
     auth_status_handler, input_handler, viewer_asset_handler, viewer_handler,
 };
-use super::viewer::stream_handler;
 
 pub fn start_axum_server(
     state: AppState,
@@ -66,7 +66,9 @@ pub fn start_axum_server(
                 }
                 ServerSecurityMode::SecureLanTls => {
                     let Some(tls_status) = tls_status else {
-                        let _ = port_tx.send(Err("TLS mode requested without certificate paths".to_string()));
+                        let _ = port_tx.send(Err(
+                            "TLS mode requested without certificate paths".to_string()
+                        ));
                         log::error!("TLS mode requested without certificate paths");
                         return;
                     };

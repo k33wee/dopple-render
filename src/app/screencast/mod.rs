@@ -129,8 +129,12 @@ pub async fn request_screencast(
             };
 
             let (api_shutdown_tx, api_shutdown_rx) = std::sync::mpsc::channel();
-            let (_api_handle, api_port) =
-                start_axum_server(app_state, security_mode, tls_status.clone(), api_shutdown_rx)?;
+            let (_api_handle, api_port) = start_axum_server(
+                app_state,
+                security_mode,
+                tls_status.clone(),
+                api_shutdown_rx,
+            )?;
 
             info.push_str(&format!(
                 "stream_path=/stream; api_port={}; pid={}; security_mode={:?}; ",

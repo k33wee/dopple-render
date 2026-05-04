@@ -91,10 +91,7 @@ impl AuthState {
         let token = bytes_to_hex(&bytes);
 
         let expires_at = SystemTime::now().checked_add(SESSION_TTL)?;
-        self.sessions
-            .lock()
-            .ok()?
-            .insert(token.clone(), expires_at);
+        self.sessions.lock().ok()?.insert(token.clone(), expires_at);
         Some(token)
     }
 

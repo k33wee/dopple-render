@@ -1,6 +1,4 @@
-use super::{
-    AppState, ServerSecurityMode, auth_cookie_header, clear_auth_cookie_header,
-};
+use super::{AppState, ServerSecurityMode, auth_cookie_header, clear_auth_cookie_header};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::IntoResponse;
 
@@ -40,12 +38,18 @@ pub async fn auth_login_handler(
     }
 
     if !state.auth.verify_password(&payload.password) {
-        return (StatusCode::UNAUTHORIZED, axum::Json(LoginResponse { success: false }))
+        return (
+            StatusCode::UNAUTHORIZED,
+            axum::Json(LoginResponse { success: false }),
+        )
             .into_response();
     }
 
     let Some(token) = state.auth.create_session() else {
-        return (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(LoginResponse { success: false }))
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            axum::Json(LoginResponse { success: false }),
+        )
             .into_response();
     };
 
@@ -66,7 +70,12 @@ pub async fn auth_login_handler(
     };
     headers.insert(header::SET_COOKIE, cookie_value);
 
-    (StatusCode::OK, headers, axum::Json(LoginResponse { success: true })).into_response()
+    (
+        StatusCode::OK,
+        headers,
+        axum::Json(LoginResponse { success: true }),
+    )
+        .into_response()
 }
 
 pub async fn auth_logout_handler(

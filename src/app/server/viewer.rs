@@ -3,9 +3,9 @@ use axum::extract::Path;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use std::path::PathBuf;
+use tokio::fs;
 use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
-use tokio::fs;
 use tokio_util::io::ReaderStream;
 
 pub async fn viewer_handler() -> Result<Html<String>, StatusCode> {

@@ -1,5 +1,5 @@
-use cosmic::iced::window::Id;
 use crate::app::server::{ServerSecurityMode, TlsStatus};
+use cosmic::iced::window::Id;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InteractionTuningProfile {
