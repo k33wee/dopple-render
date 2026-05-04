@@ -89,6 +89,10 @@ impl cosmic::Application for AppModel {
                                 None,
                                 None,
                             );
+                            // Use a non-grabbing popup so the system portal dialog
+                            // can appear without necessarily forcing the applet popup
+                            // to dismiss immediately on focus transfer.
+                            popup_settings.grab = false;
 
                             popup_settings.positioner.anchor_rect = Rectangle {
                                 x: (bounds.x - offset.x) as i32,

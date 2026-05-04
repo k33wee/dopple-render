@@ -26,6 +26,7 @@ const {
 let infoHideTimeout = null;
 let reconnectTimeout = null;
 let reconnectAttempts = 0;
+let streamHasConnected = false;
 
 bootstrapAuthAndConnect().catch((err) => {
   console.error(err);
@@ -109,6 +110,11 @@ function connectStream(url, apiPort) {
   });
 
   streamImg.onload = () => {
+    if (streamHasConnected) {
+      return;
+    }
+
+    streamHasConnected = true;
     reconnectAttempts = 0;
     if (reconnectTimeout) {
       window.clearTimeout(reconnectTimeout);
@@ -130,6 +136,8 @@ function connectStream(url, apiPort) {
   };
 
   streamImg.onerror = () => {
+    streamHasConnected = false;
+
     if (infoHideTimeout) {
       window.clearTimeout(infoHideTimeout);
       infoHideTimeout = null;
