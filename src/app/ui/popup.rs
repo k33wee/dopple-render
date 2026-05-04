@@ -1,6 +1,7 @@
 use super::model::{AppModel, InteractionTuningProfile};
 use super::share::build_lan_url;
 use crate::app::Message;
+use crate::app::server::ServerSecurityMode;
 use cosmic::iced::Length;
 use cosmic::iced::widget::text::Wrapping;
 use cosmic::prelude::*;
@@ -20,6 +21,42 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
         .padding([10, 10])
         .width(Length::Fill);
 
+    if !state.capturing && state.sharing_port.is_none() {
+        let security_row = [
+            ServerSecurityMode::InsecureHttp,
+            ServerSecurityMode::SecureLanTls,
+        ]
+        .iter()
+        .fold(
+            widget::row::with_capacity(2).spacing(8).width(Length::Fill),
+            |row, mode| {
+                let btn = if *mode == state.server_security_mode {
+                    widget::button::suggested(mode.label())
+                } else {
+                    widget::button::standard(mode.label())
+                }
+                .width(Length::FillPortion(1))
+                .on_press(Message::SelectServerSecurityMode(*mode));
+                row.push(btn)
+            },
+        );
+
+        let security_sheet = widget::container(
+            widget::column::with_capacity(3)
+                .spacing(8)
+                .push(widget::text::title4("Connection security"))
+                .push(widget::text(
+                    "Use Secure LAN for HTTPS with a local self-signed certificate.",
+                ))
+                .push(security_row),
+        )
+        .width(Length::Fill)
+        .class(theme::Container::Card)
+        .padding(12);
+
+        content = content.push(security_sheet);
+    }
+
     if state.capturing {
         let header = widget::column::with_capacity(3)
             .spacing(8)
@@ -37,7 +74,11 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
         );
     } else if let Some(port) = state.sharing_port {
         let share_url = state.share_url.clone().unwrap_or_else(|| {
-            build_lan_url(state.api_port.unwrap_or(port), port, state.tuning_profile)
+            build_lan_url(
+                state.api_port.unwrap_or(port),
+                state.tuning_profile,
+                state.server_security_mode,
+            )
         });
 
         let profile_row = InteractionTuningProfile::ALL.iter().fold(
@@ -198,6 +239,22 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
         && let Some(details) = &state.session_details
     {
         content = content.push(widget::text(format!("Session details: {}", details)).size(12));
+    }
+    if state.server_security_mode == ServerSecurityMode::SecureLanTls
+        && let Some(tls_status) = &state.tls_status
+    {
+        let tls_note = if tls_status.reused_existing {
+            format!(
+                "TLS certificate in use: {}",
+                tls_status.cert_path.display()
+            )
+        } else {
+            format!(
+                "Generated TLS certificate: {}",
+                tls_status.cert_path.display()
+            )
+        };
+        content = content.push(widget::text(tls_note).size(12));
     }
 
     Element::from(state.core.applet.popup_container(content)).map(cosmic::Action::App)

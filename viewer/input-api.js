@@ -8,8 +8,11 @@ export function getPointerKind(e) {
 
 export function createInputApi({ streamImg, apiPort }) {
     function postInput(payload) {
-        const host = window.location.hostname || '127.0.0.1';
-        fetch(`http://${host}:${apiPort}/input`, {
+        const endpoint = apiPort
+            ? `${window.location.protocol}//${window.location.hostname || '127.0.0.1'}:${apiPort}/input`
+            : '/input';
+
+        fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)

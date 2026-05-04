@@ -10,13 +10,18 @@ use std::net::TcpListener;
 use std::os::fd::IntoRawFd;
 
 use crate::app::MirrorResult;
-use crate::app::server::{AppState, start_axum_server, start_raw_video_proxy};
+use crate::app::server::{
+    AppState, ServerSecurityMode, ensure_lan_tls_certificate, start_axum_server,
+};
 use crate::app::window_watcher::spawn_watcher;
 
 use metadata::extract_selected_stream;
 use runtime::{create_mouse_uinput_device, create_pen_uinput_device, spawn_gstreamer};
 
-pub async fn request_screencast(restore_token: Option<String>) -> MirrorResult {
+pub async fn request_screencast(
+    restore_token: Option<String>,
+    security_mode: ServerSecurityMode,
+) -> MirrorResult {
     let proxy = Screencast::new()
         .await
         .map_err(|e| format!("Failed to create Screencast proxy: {}", e))?;
@@ -102,7 +107,7 @@ pub async fn request_screencast(restore_token: Option<String>) -> MirrorResult {
             let screen_size = watcher_data.screen_size;
 
             let app_state = AppState {
-                _gst_port: gst_port,
+                gst_port,
                 mouse_device: std::sync::Arc::new(tokio::sync::Mutex::new(mouse_uinput_dev)),
                 pen_device: std::sync::Arc::new(tokio::sync::Mutex::new(pen_uinput_dev)),
                 width: selected.width,
@@ -115,19 +120,36 @@ pub async fn request_screencast(restore_token: Option<String>) -> MirrorResult {
                 zoom_remainder: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
             };
 
+            let tls_status = match security_mode {
+                ServerSecurityMode::InsecureHttp => None,
+                ServerSecurityMode::SecureLanTls => Some(ensure_lan_tls_certificate()?),
+            };
+
             let (api_shutdown_tx, api_shutdown_rx) = std::sync::mpsc::channel();
-            let (_api_handle, api_port) = start_axum_server(app_state, api_shutdown_rx);
-            let video_port = start_raw_video_proxy(gst_port);
+            let (_api_handle, api_port) =
+                start_axum_server(app_state, security_mode, tls_status.clone(), api_shutdown_rx)?;
 
             info.push_str(&format!(
-                "video_port={}; api_port={}; pid={}; ",
-                video_port, api_port, pid
+                "stream_path=/stream; api_port={}; pid={}; security_mode={:?}; ",
+                api_port, pid, security_mode
             ));
+
+            if let Some(tls) = &tls_status {
+                info.push_str(&format!(
+                    "tls_cert={}; tls_key={}; tls_reused={}; ",
+                    tls.cert_path.display(),
+                    tls.key_path.display(),
+                    tls.reused_existing
+                ));
+            }
+
             Ok((
                 info,
-                Some(video_port),
+                Some(api_port),
                 Some(api_port),
                 Some(pid),
+                security_mode,
+                tls_status,
                 new_restore_token,
                 Some(api_shutdown_tx),
             ))

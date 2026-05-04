@@ -8,12 +8,10 @@ export function readNumberParam(urlParams, name, defaultValue, min, max) {
 
 export function parseViewerConfig(search) {
     const urlParams = new URLSearchParams(search);
-    const autoPort = urlParams.get('port');
-    const autoApi = urlParams.get('api') || autoPort;
+    const autoApi = urlParams.get('api');
 
     return {
         urlParams,
-        autoPort,
         autoApi,
         interactionTuning: {
             tapMaxMovePx: readNumberParam(urlParams, 'tap_move', 12, 4, 64),

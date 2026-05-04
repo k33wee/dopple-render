@@ -2,6 +2,7 @@ use super::model::{AppModel, InteractionTuningProfile};
 use super::popup::popup_content;
 use super::update::handle_message;
 use crate::app::Message;
+use crate::app::server::ServerSecurityMode;
 use cosmic::iced::window::Id;
 use cosmic::iced::{Length, Rectangle, Subscription};
 use cosmic::prelude::*;
@@ -44,6 +45,8 @@ impl cosmic::Application for AppModel {
                 axum_shutdown_tx: None,
                 axum_thread: None,
                 tuning_profile: InteractionTuningProfile::Balanced,
+                server_security_mode: ServerSecurityMode::InsecureHttp,
+                tls_status: None,
             },
             Task::none(),
         )

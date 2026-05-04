@@ -21,11 +21,26 @@ pub(super) fn handle_message(
             ));
             Task::none()
         }
+        Message::SelectServerSecurityMode(mode) => {
+            model.server_security_mode = mode;
+            model.refresh_share_artifacts();
+            model.status = Some(format!("Connection mode set to {}", mode.label()));
+            Task::none()
+        }
         Message::Surface(cosmic::surface::Action::DestroyPopup(id)) => destroy_popup(model, id),
         Message::Surface(a) => {
             cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(a)))
         }
-        Message::MirrorReady(Ok((info, port, api_port, pid, token, api_shutdown_tx))) => {
+        Message::MirrorReady(Ok((
+            info,
+            port,
+            api_port,
+            pid,
+            security_mode,
+            tls_status,
+            token,
+            api_shutdown_tx,
+        ))) => {
             model.capturing = false;
             model.error = None;
             model.status = Some("Mirroring is active".to_string());
@@ -33,6 +48,8 @@ pub(super) fn handle_message(
             model.api_port = api_port;
             model.sharing_pid = pid;
             model.session_details = Some(info);
+            model.server_security_mode = security_mode;
+            model.tls_status = tls_status;
             if token.is_some() {
                 model.restore_token = token;
             }
@@ -50,6 +67,7 @@ pub(super) fn handle_message(
             model.share_url = None;
             model.qr_data = None;
             model.session_details = None;
+            model.tls_status = None;
             Task::none()
         }
         Message::StopMirror => stop_mirror(model),
@@ -72,10 +90,12 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.share_url = None;
     model.qr_data = None;
     model.session_details = None;
+    model.tls_status = None;
     let token = model.restore_token.clone();
+    let security_mode = model.server_security_mode;
     cosmic::task::future(async move {
         cosmic::action::app(Message::MirrorReady(
-            crate::app::screencast::request_screencast(token).await,
+            crate::app::screencast::request_screencast(token, security_mode).await,
         ))
     })
 }
@@ -116,6 +136,7 @@ fn stop_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.share_url = None;
     model.qr_data = None;
     model.session_details = None;
+    model.tls_status = None;
 
     if let Some(tx) = model.axum_shutdown_tx.take() {
         let _ = tx.send(());

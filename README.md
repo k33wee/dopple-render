@@ -16,8 +16,9 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 
 - PipeWire portal screen capture integration.
 - GStreamer MJPEG stream pipeline.
-- Built-in HTTP proxy for browser stream playback.
+- Built-in Axum stream endpoint (`/stream`) for browser playback.
 - Built-in Axum control server (`/input`) and viewer page (`/` and `/viewer.html`).
+- Optional Secure LAN mode (HTTPS via local self-signed certificate).
 - Auto-generated viewer URL and QR code in applet popup.
 
 ### Remote input pipeline
@@ -122,10 +123,14 @@ cargo run
 ### 3) Use
 
 1. Click the Dopple Render panel icon.
-2. Choose an interaction profile (optional).
-3. Click **Start Mirroring**.
-4. Open the generated URL or scan the QR code.
-5. Control from browser.
+2. Choose connection security mode:
+   - **Standard LAN (HTTP)**
+   - **Secure LAN (HTTPS)**
+3. Choose an interaction profile (optional).
+4. Click **Start Mirroring**.
+5. Open the generated URL or scan the QR code.
+6. If using Secure LAN, trust the generated self-signed certificate on your client device.
+7. Control from browser.
 
 ## Gesture tuning parameters
 
@@ -134,8 +139,10 @@ The viewer accepts optional query parameters.
 Example:
 
 ```text
-http://HOST:API_PORT/?port=STREAM_PORT&api=API_PORT&tap_ms=240&tap_move=10&long_press_ms=420&drag_px=12&drag_px_touch=6&drag_px_pen=4&pan_scale=1.9&pinch_scale=1.0&pinch_activation_px=12&touch_pan_mode=two_finger
+http://HOST:API_PORT/?api=API_PORT&tap_ms=240&tap_move=10&long_press_ms=420&drag_px=12&drag_px_touch=6&drag_px_pen=4&pan_scale=1.9&pinch_scale=1.0&pinch_activation_px=12&touch_pan_mode=two_finger
 ```
+
+In Secure LAN mode, the same URL shape is used with `https://`.
 
 Parameters:
 

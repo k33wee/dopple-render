@@ -22,8 +22,9 @@ Primary target workflow:
 
 - PipeWire screencast portal capture
 - GStreamer MJPEG streaming pipeline
-- local raw video proxy
-- Axum-based control server for remote input events
+- Axum-based stream endpoint (`/stream`) for MJPEG playback
+- Axum-based control server for remote input events (`/input`)
+- optional Secure LAN TLS mode (HTTPS with self-signed cert)
 - browser viewer page served by the app
 - generated share URL and QR code in the applet popup
 

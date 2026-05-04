@@ -1,4 +1,5 @@
 use crate::app::ui::InteractionTuningProfile;
+use crate::app::server::ServerSecurityMode;
 
 pub type MirrorResult = Result<
     (
@@ -6,6 +7,8 @@ pub type MirrorResult = Result<
         Option<u16>,
         Option<u16>,
         Option<u32>,
+        ServerSecurityMode,
+        Option<crate::app::server::TlsStatus>,
         Option<String>,
         Option<std::sync::mpsc::Sender<()>>,
     ),
@@ -20,4 +23,5 @@ pub enum Message {
     Surface(cosmic::surface::Action),
     CopyUrlRequested(String),
     SelectInteractionProfile(InteractionTuningProfile),
+    SelectServerSecurityMode(ServerSecurityMode),
 }

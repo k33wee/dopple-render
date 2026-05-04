@@ -1,20 +1,25 @@
 use super::model::{AppModel, InteractionTuningProfile};
+use crate::app::server::ServerSecurityMode;
 
-pub fn build_lan_url(api: u16, port: u16, profile: InteractionTuningProfile) -> String {
+pub fn build_lan_url(
+    api: u16,
+    profile: InteractionTuningProfile,
+    security_mode: ServerSecurityMode,
+) -> String {
     if let Some(ip) = local_ipaddress::get() {
         format!(
-            "http://{}:{}/?port={}&api={}&{}",
+            "{}://{}:{}/?api={}&{}",
+            security_mode.scheme(),
             ip,
             api,
-            port,
             api,
             profile.query_string()
         )
     } else {
         format!(
-            "http://localhost:{}/?port={}&api={}&{}",
+            "{}://localhost:{}/?api={}&{}",
+            security_mode.scheme(),
             api,
-            port,
             api,
             profile.query_string()
         )
@@ -33,9 +38,8 @@ fn build_qr_data(url: &str) -> Option<cosmic::widget::qr_code::Data> {
 
 impl AppModel {
     pub(super) fn refresh_share_artifacts(&mut self) {
-        if let Some(video_port) = self.sharing_port {
-            let api = self.api_port.unwrap_or(video_port);
-            let lan_url = build_lan_url(api, video_port, self.tuning_profile);
+        if let Some(api) = self.api_port {
+            let lan_url = build_lan_url(api, self.tuning_profile, self.server_security_mode);
             self.qr_data = build_qr_data(&lan_url);
             self.share_url = Some(lan_url);
         } else {

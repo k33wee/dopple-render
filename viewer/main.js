@@ -4,18 +4,11 @@ import { createInputApi } from "./input-api.js";
 import { createCursorController } from "./cursor.js";
 import { attachInteractionController } from "./interactions/controller.js";
 
-const { autoPort, autoApi, interactionTuning } = parseViewerConfig(
-  window.location.search,
-);
+const { autoApi, interactionTuning } = parseViewerConfig(window.location.search);
 const { container, streamImg, cursor, info } = getViewerDom();
 let infoHideTimeout = null;
 
-if (!autoPort) {
-  showInfo(info, "Missing ?port= query parameter in URL.", true);
-} else {
-  const host = window.location.hostname || "127.0.0.1";
-  connectStream(`http://${host}:${autoPort}`, autoApi);
-}
+connectStream("/stream", autoApi);
 
 function connectStream(url, apiPort) {
   if (!url) {

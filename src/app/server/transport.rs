@@ -1,42 +1,30 @@
-use super::{AppState, input_handler, viewer_asset_handler, viewer_handler};
-
-pub fn start_raw_video_proxy(gst_port: u16) -> u16 {
-    let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    std::thread::spawn(move || {
-        for mut client_stream in listener.incoming().flatten() {
-            std::thread::spawn(move || {
-                use std::io::{Read, Write};
-                let mut buf = [0; 1024];
-                let _ = client_stream.read(&mut buf);
-                let header = "HTTP/1.0 200 OK
-Content-Type: multipart/x-mixed-replace; boundary=ThisRandomString
-Cache-Control: no-cache, private
-Pragma: no-cache
-Access-Control-Allow-Origin: *
-
-";
-                if client_stream.write_all(header.as_bytes()).is_err() {
-                    return;
-                }
-                if let Ok(mut gst_stream) = std::net::TcpStream::connect(("127.0.0.1", gst_port)) {
-                    let _ = std::io::copy(&mut gst_stream, &mut client_stream);
-                }
-            });
-        }
-    });
-    port
-}
+use super::{
+    AppState, ServerSecurityMode, TlsStatus, input_handler, viewer_asset_handler, viewer_handler,
+};
+use super::viewer::stream_handler;
 
 pub fn start_axum_server(
     state: AppState,
+    security_mode: ServerSecurityMode,
+    tls_status: Option<TlsStatus>,
     shutdown_rx: std::sync::mpsc::Receiver<()>,
-) -> (std::thread::JoinHandle<()>, u16) {
-    let (port_tx, port_rx) = std::sync::mpsc::channel();
+) -> Result<(std::thread::JoinHandle<()>, u16), String> {
+    let listener = std::net::TcpListener::bind("0.0.0.0:0")
+        .map_err(|e| format!("Failed to bind API listener: {}", e))?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("Failed to set listener non-blocking mode: {}", e))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("Failed to read API listener address: {}", e))?
+        .port();
+
+    let (port_tx, port_rx) = std::sync::mpsc::channel::<Result<u16, String>>();
     let handle = std::thread::spawn(move || {
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async move {
             let app = axum::Router::new()
+                .route("/stream", axum::routing::get(stream_handler))
                 .route("/input", axum::routing::post(input_handler))
                 .route(
                     "/viewer-assets/{*path}",
@@ -46,17 +34,95 @@ pub fn start_axum_server(
                 .route("/", axum::routing::get(viewer_handler))
                 .layer(tower_http::cors::CorsLayer::permissive())
                 .with_state(state);
-            let axum_listener = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
-            let app_port = axum_listener.local_addr().unwrap().port();
-            let _ = port_tx.send(app_port);
-            axum::serve(axum_listener, app)
-                .with_graceful_shutdown(async move {
-                    let _ = shutdown_rx.recv();
-                })
-                .await
-                .unwrap();
+
+            match security_mode {
+                ServerSecurityMode::InsecureHttp => {
+                    let axum_listener = match tokio::net::TcpListener::from_std(listener) {
+                        Ok(listener) => listener,
+                        Err(err) => {
+                            let _ = port_tx.send(Err(format!(
+                                "Failed to convert std listener to tokio: {}",
+                                err
+                            )));
+                            log::error!("Failed to convert std listener to tokio: {}", err);
+                            return;
+                        }
+                    };
+
+                    let _ = port_tx.send(Ok(port));
+
+                    if let Err(err) = axum::serve(axum_listener, app)
+                        .with_graceful_shutdown(async move {
+                            let _ = shutdown_rx.recv();
+                        })
+                        .await
+                    {
+                        log::error!("HTTP server failed: {}", err);
+                    }
+                }
+                ServerSecurityMode::SecureLanTls => {
+                    let Some(tls_status) = tls_status else {
+                        let _ = port_tx.send(Err("TLS mode requested without certificate paths".to_string()));
+                        log::error!("TLS mode requested without certificate paths");
+                        return;
+                    };
+
+                    let rustls_cfg = match axum_server::tls_rustls::RustlsConfig::from_pem_file(
+                        &tls_status.cert_path,
+                        &tls_status.key_path,
+                    )
+                    .await
+                    {
+                        Ok(cfg) => cfg,
+                        Err(err) => {
+                            let _ = port_tx.send(Err(format!(
+                                "Failed to load TLS cert {} and key {}: {}",
+                                tls_status.cert_path.display(),
+                                tls_status.key_path.display(),
+                                err
+                            )));
+                            log::error!(
+                                "Failed to load TLS cert {} and key {}: {}",
+                                tls_status.cert_path.display(),
+                                tls_status.key_path.display(),
+                                err
+                            );
+                            return;
+                        }
+                    };
+
+                    let server = match axum_server::from_tcp_rustls(listener, rustls_cfg) {
+                        Ok(server) => server,
+                        Err(err) => {
+                            let _ = port_tx.send(Err(format!(
+                                "Failed to create TLS server from listener: {}",
+                                err
+                            )));
+                            log::error!("Failed to create TLS server from listener: {}", err);
+                            return;
+                        }
+                    };
+
+                    let _ = port_tx.send(Ok(port));
+
+                    let handle = axum_server::Handle::new();
+                    let shutdown_handle = handle.clone();
+                    std::thread::spawn(move || {
+                        let _ = shutdown_rx.recv();
+                        shutdown_handle.graceful_shutdown(Some(std::time::Duration::from_secs(2)));
+                    });
+
+                    if let Err(err) = server.handle(handle).serve(app.into_make_service()).await {
+                        log::error!("HTTPS server failed: {}", err);
+                    }
+                }
+            }
         });
     });
-    let port = port_rx.recv().unwrap();
-    (handle, port)
+
+    let startup = port_rx
+        .recv()
+        .map_err(|e| format!("Failed to receive API server startup state: {}", e))?;
+    let port = startup?;
+    Ok((handle, port))
 }

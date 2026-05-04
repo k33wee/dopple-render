@@ -1,4 +1,5 @@
 use cosmic::iced::window::Id;
+use crate::app::server::{ServerSecurityMode, TlsStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InteractionTuningProfile {
@@ -58,4 +59,6 @@ pub struct AppModel {
     pub(super) axum_shutdown_tx: Option<std::sync::mpsc::Sender<()>>,
     pub(super) axum_thread: Option<std::thread::JoinHandle<()>>,
     pub(super) tuning_profile: InteractionTuningProfile,
+    pub(super) server_security_mode: ServerSecurityMode,
+    pub(super) tls_status: Option<TlsStatus>,
 }
