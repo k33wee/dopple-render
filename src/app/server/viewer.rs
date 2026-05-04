@@ -15,8 +15,7 @@ struct ViewerAssets;
 
 const GST_CONNECT_RETRIES: usize = 25;
 const GST_CONNECT_RETRY_DELAY_MS: u64 = 120;
-const DEFAULT_MULTIPART_CONTENT_TYPE: &str =
-    "multipart/x-mixed-replace; boundary=ThisRandomString";
+const DEFAULT_MULTIPART_CONTENT_TYPE: &str = "multipart/x-mixed-replace; boundary=ThisRandomString";
 
 pub async fn viewer_handler() -> Result<Html<String>, StatusCode> {
     Ok(Html(VIEWER_HTML.to_string()))
@@ -119,9 +118,7 @@ pub async fn stream_handler(
     Ok((StatusCode::OK, headers, body).into_response())
 }
 
-async fn connect_gst_stream_with_retry(
-    gst_port: u16,
-) -> Result<tokio::net::TcpStream, StatusCode> {
+async fn connect_gst_stream_with_retry(gst_port: u16) -> Result<tokio::net::TcpStream, StatusCode> {
     for attempt in 0..GST_CONNECT_RETRIES {
         match tokio::net::TcpStream::connect(("127.0.0.1", gst_port)).await {
             Ok(stream) => return Ok(stream),
