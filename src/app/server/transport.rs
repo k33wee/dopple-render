@@ -1,7 +1,8 @@
 use super::viewer::stream_handler;
 use super::{
     AppState, ServerSecurityMode, TlsStatus, auth_login_handler, auth_logout_handler,
-    auth_status_handler, input_handler, viewer_asset_handler, viewer_handler,
+    auth_status_handler, input_handler, stream_status_handler, viewer_asset_handler,
+    viewer_handler,
 };
 
 pub fn start_axum_server(
@@ -24,10 +25,12 @@ pub fn start_axum_server(
     let handle = std::thread::spawn(move || {
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async move {
+            let state_for_shutdown = state.clone();
             let app = axum::Router::new()
                 .route("/auth/status", axum::routing::get(auth_status_handler))
                 .route("/auth/login", axum::routing::post(auth_login_handler))
                 .route("/auth/logout", axum::routing::post(auth_logout_handler))
+                .route("/stream/status", axum::routing::get(stream_status_handler))
                 .route("/stream", axum::routing::get(stream_handler))
                 .route("/input", axum::routing::post(input_handler))
                 .route(
@@ -58,6 +61,7 @@ pub fn start_axum_server(
                     if let Err(err) = axum::serve(axum_listener, app)
                         .with_graceful_shutdown(async move {
                             let _ = shutdown_rx.recv();
+                            state_for_shutdown.gst_runtime.stop();
                         })
                         .await
                     {
@@ -113,8 +117,10 @@ pub fn start_axum_server(
 
                     let handle = axum_server::Handle::new();
                     let shutdown_handle = handle.clone();
+                    let state_for_shutdown = state_for_shutdown.clone();
                     std::thread::spawn(move || {
                         let _ = shutdown_rx.recv();
+                        state_for_shutdown.gst_runtime.stop();
                         shutdown_handle.graceful_shutdown(Some(std::time::Duration::from_secs(2)));
                     });
 

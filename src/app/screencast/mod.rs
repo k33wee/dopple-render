@@ -1,6 +1,8 @@
 mod metadata;
 mod runtime;
 
+pub use runtime::{GstRuntime, GstStreamState};
+
 use ashpd::desktop::PersistMode;
 use ashpd::desktop::screencast::{
     CursorMode, OpenPipeWireRemoteOptions, Screencast, SelectSourcesOptions, SourceType,
@@ -19,9 +21,7 @@ use crate::app::server::{
 use crate::app::window_watcher::spawn_watcher;
 
 use metadata::extract_selected_stream;
-use runtime::{
-    GstreamerProcess, create_mouse_uinput_device, create_pen_uinput_device, spawn_gstreamer,
-};
+use runtime::{create_mouse_uinput_device, create_pen_uinput_device};
 
 const GST_READY_TIMEOUT: Duration = Duration::from_secs(10);
 const GST_READY_POLL_INTERVAL: Duration = Duration::from_millis(200);
@@ -119,12 +119,19 @@ pub async fn request_screencast(
             let gst_port = listener.local_addr().unwrap().port();
             drop(listener);
 
-            let gst = spawn_gstreamer(fd, selected.node_id, gst_port)?;
-            wait_for_gstreamer_ready(gst_port, &gst)?;
+            let gst_runtime = GstRuntime::new(fd, selected.node_id, gst_port)?;
+            wait_for_gstreamer_ready(&gst_runtime)?;
             let mouse_uinput_dev = create_mouse_uinput_device();
             let pen_uinput_dev = create_pen_uinput_device();
 
             let watcher_data = spawn_watcher();
+            watcher_data.clear_selected_window();
+            if selected.is_window {
+                let _ = watcher_data.resolve_and_track_selected_window(
+                    selected.width as i32,
+                    selected.height as i32,
+                );
+            }
             let active_geometry = watcher_data.active_geometry;
             let screen_size = watcher_data.screen_size;
 
@@ -143,6 +150,7 @@ pub async fn request_screencast(
                 pen_contact_state: std::sync::Arc::new(std::sync::Mutex::new(
                     PenContactState::default(),
                 )),
+                gst_runtime: gst_runtime.clone(),
                 auth: AuthState::new(access_password)?,
                 security_mode,
                 pointer_enabled,
@@ -163,7 +171,9 @@ pub async fn request_screencast(
 
             info.push_str(&format!(
                 "stream_path=/stream; api_port={}; pid={}; security_mode={:?}; ",
-                api_port, gst.pid, security_mode
+                api_port,
+                gst_runtime.pid().unwrap_or(0),
+                security_mode
             ));
 
             if let Some(tls) = &tls_status {
@@ -179,7 +189,7 @@ pub async fn request_screencast(
                 info,
                 Some(api_port),
                 Some(api_port),
-                Some(gst.pid),
+                gst_runtime.pid(),
                 security_mode,
                 tls_status,
                 new_restore_token,
@@ -190,7 +200,10 @@ pub async fn request_screencast(
     }
 }
 
-fn wait_for_gstreamer_ready(gst_port: u16, gst: &GstreamerProcess) -> Result<(), String> {
+fn wait_for_gstreamer_ready(gst: &GstRuntime) -> Result<(), String> {
+    let gst_port = gst
+        .port()
+        .ok_or_else(|| "Missing gst runtime port".to_string())?;
     let start = Instant::now();
     loop {
         if std::net::TcpStream::connect(("127.0.0.1", gst_port)).is_ok() {
@@ -198,13 +211,7 @@ fn wait_for_gstreamer_ready(gst_port: u16, gst: &GstreamerProcess) -> Result<(),
         }
 
         if start.elapsed() >= GST_READY_TIMEOUT {
-            let stderr_summary = gst
-                .stderr_lines
-                .lock()
-                .ok()
-                .map(|lines| lines.join(" | "))
-                .filter(|text| !text.is_empty())
-                .unwrap_or_else(|| "no gst stderr captured".to_string());
+            let stderr_summary = gst.stderr_summary();
 
             return Err(format!(
                 "GStreamer stream did not become ready on port {} within {:?}. gst stderr: {}",

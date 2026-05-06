@@ -1,10 +1,11 @@
 use super::AppState;
+use crate::app::screencast::GstStreamState;
 use axum::extract::Path;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use rust_embed::RustEmbed;
 use tokio::io::AsyncBufReadExt;
-use tokio::time::{Duration, sleep};
+use tokio::time::{Duration, sleep, timeout};
 use tokio_util::io::ReaderStream;
 
 const VIEWER_HTML: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/viewer.html"));
@@ -13,9 +14,15 @@ const VIEWER_HTML: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/vie
 #[folder = "viewer/"]
 struct ViewerAssets;
 
-const GST_CONNECT_RETRIES: usize = 25;
+const GST_CONNECT_RETRIES: usize = 8;
 const GST_CONNECT_RETRY_DELAY_MS: u64 = 120;
+const GST_INITIAL_BYTES_TIMEOUT_MS: u64 = 3000;
 const DEFAULT_MULTIPART_CONTENT_TYPE: &str = "multipart/x-mixed-replace; boundary=ThisRandomString";
+
+#[derive(serde::Serialize)]
+pub struct StreamStatusResponse {
+    pub state: &'static str,
+}
 
 pub async fn viewer_handler() -> Result<Html<String>, StatusCode> {
     Ok(Html(VIEWER_HTML.to_string()))
@@ -47,25 +54,89 @@ pub async fn viewer_asset_handler(Path(path): Path<String>) -> Result<Response, 
     Ok((headers, content.to_vec()).into_response())
 }
 
-pub async fn stream_handler(
+pub async fn stream_status_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
     headers: HeaderMap,
-) -> Result<Response, StatusCode> {
+) -> Result<axum::Json<StreamStatusResponse>, StatusCode> {
     if !state.auth.is_authorized_headers(&headers) {
         return Err(StatusCode::UNAUTHORIZED);
     }
 
-    let gst_stream = connect_gst_stream_with_retry(state.gst_port).await?;
+    let state_name = match state.gst_runtime.stream_state() {
+        GstStreamState::Running => "running",
+        GstStreamState::Unavailable => "unavailable",
+        GstStreamState::Stopped => "stopped",
+    };
+
+    Ok(axum::Json(StreamStatusResponse { state: state_name }))
+}
+
+pub async fn stream_handler(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    log::info!(
+        "Handling /stream request for gst_port={} runtime_state={:?}",
+        state.gst_port,
+        state.gst_runtime.stream_state()
+    );
+
+    if !state.auth.is_authorized_headers(&headers) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    if state.gst_runtime.stream_state() == GstStreamState::Stopped {
+        return Err(StatusCode::GONE);
+    }
+
+    let gst_stream = match connect_gst_stream_with_retry(state.gst_port).await {
+        Ok(stream) => stream,
+        Err(_) => {
+            let restart_hint = state.gst_runtime.restart().err().unwrap_or_else(|| {
+                "stream unavailable; restart mirroring to allocate a fresh PipeWire remote"
+                    .to_string()
+            });
+            log::error!(
+                "Local gst stream on port {} is unavailable. {}. gst stderr: {}",
+                state.gst_port,
+                restart_hint,
+                state.gst_runtime.stderr_summary()
+            );
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+    };
+
+    log::info!(
+        "Connected /stream request to local gst port {}",
+        state.gst_port
+    );
 
     let mut stream_reader = tokio::io::BufReader::new(gst_stream);
     let mut proxied_content_type = DEFAULT_MULTIPART_CONTENT_TYPE.to_string();
 
     // Some pipelines may prepend an HTTP status header, while others emit
     // multipart bytes directly. Strip only when an HTTP preamble is present.
-    let prefix = stream_reader
-        .fill_buf()
-        .await
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let prefix = timeout(
+        Duration::from_millis(GST_INITIAL_BYTES_TIMEOUT_MS),
+        stream_reader.fill_buf(),
+    )
+    .await
+    .map_err(|_| {
+        log::error!(
+            "Connected to gst port {} but no initial stream bytes arrived within {}ms. gst stderr: {}",
+            state.gst_port,
+            GST_INITIAL_BYTES_TIMEOUT_MS,
+            state.gst_runtime.stderr_summary()
+        );
+        StatusCode::SERVICE_UNAVAILABLE
+    })?
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+
+    log::info!(
+        "Received initial stream bytes from gst port {} ({} bytes buffered)",
+        state.gst_port,
+        prefix.len()
+    );
 
     if prefix.starts_with(b"HTTP/") {
         let mut total_header_bytes = 0usize;
@@ -111,7 +182,7 @@ pub async fn stream_handler(
     headers.insert(header::CONTENT_TYPE, content_type);
     headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("no-cache, private"),
+        HeaderValue::from_static("no-store, no-cache, must-revalidate, private"),
     );
     headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
 

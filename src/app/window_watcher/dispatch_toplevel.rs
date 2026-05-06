@@ -49,13 +49,23 @@ impl Dispatch<ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1, ()> fo
         match event {
             ext_foreign_toplevel_handle_v1::Event::Title { title } => {
                 window.title = title;
+                state.sync_window_snapshot(&id, None);
             }
             ext_foreign_toplevel_handle_v1::Event::AppId { app_id } => {
                 window.app_id = app_id;
+                state.sync_window_snapshot(&id, None);
             }
             ext_foreign_toplevel_handle_v1::Event::Closed => {
                 state.windows.remove(&id);
                 state.cosmic_to_ext.retain(|_, v| *v != id);
+                if let Ok(mut windows_snapshot) = state.windows_snapshot.lock() {
+                    windows_snapshot.remove(&format!("{:?}", id));
+                }
+                if let Ok(mut selected) = state.selected_window_ext_id.lock()
+                    && selected.as_deref() == Some(&format!("{:?}", id))
+                {
+                    *selected = None;
+                }
             }
             _ => {}
         }
@@ -74,8 +84,6 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
         let cosmic_id = handle.id();
 
         if let Some(ext_id) = state.cosmic_to_ext.get(&cosmic_id).cloned() {
-            let window = state.windows.entry(ext_id.clone()).or_default();
-
             match event {
                 zcosmic_toplevel_handle_v1::Event::Geometry {
                     x,
@@ -84,18 +92,53 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
                     height,
                     ..
                 } => {
-                    window.x = x;
-                    window.y = y;
-                    window.width = width;
-                    window.height = height;
+                    let (title, app_id, is_focused) = {
+                        let window = state.windows.entry(ext_id.clone()).or_default();
+                        window.x = x;
+                        window.y = y;
+                        window.width = width;
+                        window.height = height;
+                        (
+                            window.title.clone(),
+                            window.app_id.clone(),
+                            window.is_focused,
+                        )
+                    };
+                    state.sync_window_snapshot(&ext_id, Some(&cosmic_id));
 
-                    if window.is_focused {
+                    let selected_matches = state
+                        .selected_window_ext_id
+                        .lock()
+                        .ok()
+                        .and_then(|selected| selected.clone())
+                        .is_some_and(|selected| selected == format!("{:?}", ext_id));
+
+                    if selected_matches {
+                        log::info!(
+                            "Selected window geometry update: ext_id={:?} cosmic_id={:?} title={:?} app_id={:?} geom=({}, {}, {}x{})",
+                            ext_id,
+                            cosmic_id,
+                            title,
+                            app_id,
+                            x,
+                            y,
+                            width,
+                            height
+                        );
+                        let mut active = state.active_geometry.lock().unwrap();
+                        *active = Some(WindowGeometry {
+                            x,
+                            y,
+                            width,
+                            height,
+                        });
+                    } else if is_focused {
                         log::info!(
                             "Focused window geometry update: ext_id={:?} cosmic_id={:?} title={:?} app_id={:?} geom=({}, {}, {}x{})",
                             ext_id,
                             cosmic_id,
-                            window.title,
-                            window.app_id,
+                            title,
+                            app_id,
                             x,
                             y,
                             width,
@@ -122,32 +165,49 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
                         }
                     }
 
-                    let changed = focused != window.is_focused;
-                    window.is_focused = focused;
+                    let (changed, title, app_id, geom) = {
+                        let window = state.windows.entry(ext_id.clone()).or_default();
+                        let changed = focused != window.is_focused;
+                        window.is_focused = focused;
+                        (
+                            changed,
+                            window.title.clone(),
+                            window.app_id.clone(),
+                            WindowGeometry {
+                                x: window.x,
+                                y: window.y,
+                                width: window.width,
+                                height: window.height,
+                            },
+                        )
+                    };
+                    state.sync_window_snapshot(&ext_id, Some(&cosmic_id));
 
                     if changed {
                         log::info!(
                             "Window focus changed: focused={} ext_id={:?} cosmic_id={:?} title={:?} app_id={:?} geom=({}, {}, {}x{})",
-                            window.is_focused,
+                            focused,
                             ext_id,
                             cosmic_id,
-                            window.title,
-                            window.app_id,
-                            window.x,
-                            window.y,
-                            window.width,
-                            window.height
+                            title,
+                            app_id,
+                            geom.x,
+                            geom.y,
+                            geom.width,
+                            geom.height
                         );
                     }
 
-                    if changed && window.is_focused {
+                    let selected_matches = state
+                        .selected_window_ext_id
+                        .lock()
+                        .ok()
+                        .and_then(|selected| selected.clone())
+                        .is_some_and(|selected| selected == format!("{:?}", ext_id));
+
+                    if changed && focused && !selected_matches {
                         let mut active = state.active_geometry.lock().unwrap();
-                        *active = Some(WindowGeometry {
-                            x: window.x,
-                            y: window.y,
-                            width: window.width,
-                            height: window.height,
-                        });
+                        *active = Some(geom);
                     }
                 }
                 _ => {}

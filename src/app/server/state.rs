@@ -19,6 +19,7 @@ const SESSION_TTL: Duration = Duration::from_secs(8 * 60 * 60);
 #[derive(Clone)]
 pub struct AppState {
     pub gst_port: u16,
+    pub gst_runtime: crate::app::screencast::GstRuntime,
     pub mouse_device: std::sync::Arc<tokio::sync::Mutex<uinput::Device>>,
     pub pen_device: std::sync::Arc<tokio::sync::Mutex<uinput::Device>>,
     pub width: f64,

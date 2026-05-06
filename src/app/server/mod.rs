@@ -12,4 +12,4 @@ pub use state::{
     AppState, AuthState, InputEvent, PenContactState, auth_cookie_header, clear_auth_cookie_header,
 };
 pub use transport::start_axum_server;
-pub use viewer::{viewer_asset_handler, viewer_handler};
+pub use viewer::{stream_status_handler, viewer_asset_handler, viewer_handler};

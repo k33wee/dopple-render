@@ -27,6 +27,7 @@ let infoHideTimeout = null;
 let reconnectTimeout = null;
 let reconnectAttempts = 0;
 let streamHasConnected = false;
+let streamErrorCheckInFlight = false;
 
 bootstrapAuthAndConnect().catch((err) => {
   console.error(err);
@@ -159,23 +160,81 @@ function connectStream(url, apiPort) {
       infoHideTimeout = null;
     }
 
-    const nextDelayMs = Math.min(2000, 250 + reconnectAttempts * 250);
-    showInfo(
-      info,
-      `Stream unavailable (retrying in ${Math.round(nextDelayMs / 1000)}s)...`,
-      true,
-    );
-
-    if (!reconnectTimeout) {
-      reconnectTimeout = window.setTimeout(() => {
-        reconnectTimeout = null;
-        reconnectAttempts += 1;
-        setStreamSource(url);
-      }, nextDelayMs);
+    if (!streamErrorCheckInFlight) {
+      streamErrorCheckInFlight = true;
+      void handleStreamError(url).finally(() => {
+        streamErrorCheckInFlight = false;
+      });
     }
   };
 }
 
 function setStreamSource(url) {
   streamImg.src = `${url}?t=${Date.now()}`;
+}
+
+async function handleStreamError(url) {
+  const streamState = await fetchStreamState();
+
+  if (streamState === "stopped") {
+    if (reconnectTimeout) {
+      window.clearTimeout(reconnectTimeout);
+      reconnectTimeout = null;
+    }
+
+    showInfo(info, "Mirroring session ended. Start mirroring again in the applet.", true);
+    return;
+  }
+
+  if (streamState === "unauthorized") {
+    if (reconnectTimeout) {
+      window.clearTimeout(reconnectTimeout);
+      reconnectTimeout = null;
+    }
+
+    showInfo(info, "Session authorization expired. Reload and sign in again.", true);
+    return;
+  }
+
+  const nextDelayMs =
+    streamState === "unavailable"
+      ? Math.min(1500, 250 + reconnectAttempts * 200)
+      : Math.min(2000, 250 + reconnectAttempts * 250);
+
+  showInfo(
+    info,
+    `Stream unavailable (retrying in ${Math.round(nextDelayMs / 1000)}s)...`,
+    true,
+  );
+
+  if (!reconnectTimeout) {
+    reconnectTimeout = window.setTimeout(() => {
+      reconnectTimeout = null;
+      reconnectAttempts += 1;
+      setStreamSource(url);
+    }, nextDelayMs);
+  }
+}
+
+async function fetchStreamState() {
+  try {
+    const response = await fetch("/stream/status", {
+      credentials: "include",
+      cache: "no-store",
+    });
+
+    if (response.status === 401) {
+      return "unauthorized";
+    }
+
+    if (!response.ok) {
+      return "unknown";
+    }
+
+    const data = await response.json();
+    return typeof data?.state === "string" ? data.state : "unknown";
+  } catch (err) {
+    console.warn("Failed to fetch stream status", err);
+    return "unknown";
+  }
 }
