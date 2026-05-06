@@ -84,6 +84,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Annotation/drawing overlays.
 - Formal accessibility validation for custom touch behavior and zoom interactions.
 - For window-share sessions, blocking remote input when the originally selected window loses focus is not implemented because the screencast portal did not expose a reliable selected-window identifier on this tested setup (`stream_id`/`mapping_id` were `None`).
+- On mirroring startup, the host cursor may briefly jump to the top-left corner before the first real remote motion event arrives; this is currently treated as a virtual absolute-input initialization side effect rather than a selected-window mismatch.
 
 ## Quick start
 

@@ -194,6 +194,7 @@ Important notes:
 - iPad Air 4 does not support Apple Pencil hover
 - Safari does not expose Apple Pencil hardware double-tap button actions
 - iPadOS edge/system gestures cannot be fully disabled by a webpage
+- when a new virtual absolute input device is created for a mirroring session, the host cursor may briefly jump to the top-left corner before the first real remote motion event arrives; this is a current startup-side effect of absolute uinput device initialization and does not indicate a selected-window identity failure
 
 ### 5.3 Selected-window identity is not reliably exposed by the portal here
 

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 const PIPEWIRE_MAX_BUFFERS: &str = "8";
 const PIPEWIRE_KEEPALIVE_MS: &str = "1000";
-const STREAM_MAX_FPS: &str = "12";
+const STREAM_MAX_FPS: &str = "60";
 const JPEG_QUALITY: &str = "50";
 const VIDEOCONVERT_THREADS: &str = "2";
 
