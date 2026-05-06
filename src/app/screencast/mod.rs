@@ -150,6 +150,7 @@ pub async fn request_screencast(
                 pen_contact_state: std::sync::Arc::new(std::sync::Mutex::new(
                     PenContactState::default(),
                 )),
+                pen_warmup_done: std::sync::Arc::new(std::sync::Mutex::new(false)),
                 gst_runtime: gst_runtime.clone(),
                 auth: AuthState::new(access_password)?,
                 security_mode,

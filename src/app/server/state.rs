@@ -32,6 +32,7 @@ pub struct AppState {
     pub scroll_remainder: std::sync::Arc<std::sync::Mutex<(f64, f64)>>,
     pub zoom_remainder: std::sync::Arc<std::sync::Mutex<f64>>,
     pub pen_contact_state: std::sync::Arc<std::sync::Mutex<PenContactState>>,
+    pub pen_warmup_done: std::sync::Arc<std::sync::Mutex<bool>>,
     pub auth: AuthState,
     pub security_mode: ServerSecurityMode,
     pub pointer_enabled: Arc<AtomicBool>,

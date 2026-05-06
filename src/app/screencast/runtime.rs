@@ -318,14 +318,7 @@ pub fn create_pen_uinput_device() -> uinput::Device {
         assert_eq!(uinput_sys::ui_dev_create(fd), 0);
         thread::sleep(Duration::from_secs(1));
 
-        let mut device = uinput::Device::new(fd);
-        let _ = device.send(uinput::event::controller::Digi::Touch, 0);
-        let _ = device.send(uinput::event::controller::Digi::Pen, 1);
-        let _ = device.synchronize();
-        let _ = device.send(uinput::event::controller::Digi::Touch, 0);
-        let _ = device.send(uinput::event::controller::Digi::Pen, 0);
-        let _ = device.synchronize();
-        device
+        uinput::Device::new(fd)
     }
 }
 

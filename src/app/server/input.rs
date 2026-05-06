@@ -77,6 +77,33 @@ fn sync_pen_frame(
     let _ = device.send(uinput::event::controller::Digi::Touch, touch);
 }
 
+fn ensure_pen_device_warmed(
+    state: &AppState,
+    device: &mut uinput::Device,
+    event: &InputEvent,
+    abs_x: i32,
+    abs_y: i32,
+) {
+    let Ok(mut warmed) = state.pen_warmup_done.lock() else {
+        return;
+    };
+    if *warmed {
+        return;
+    }
+
+    sync_pen_frame(device, event, abs_x, abs_y, 0, 0, 0, 0, 1);
+    let _ = device.synchronize();
+    sync_pen_frame(device, event, abs_x, abs_y, 0, 0, 0, 0, 0);
+    let _ = device.synchronize();
+
+    *warmed = true;
+    log::info!(
+        "Completed deferred pen warm-up at first pen coordinates abs_x={}, abs_y={}",
+        abs_x,
+        abs_y
+    );
+}
+
 pub async fn input_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
     headers: axum::http::HeaderMap,
@@ -168,6 +195,7 @@ async fn process_input_event(state: &AppState, event: InputEvent) {
         "motion" => {
             if is_pen_event(&event) {
                 let mut device = state.pen_device.lock().await;
+                ensure_pen_device_warmed(state, &mut device, &event, abs_x, abs_y);
                 let pressure = pressure_value(&event);
                 let pressure_active = if pressure > 0 { 1 } else { 0 };
 
@@ -222,6 +250,7 @@ async fn process_input_event(state: &AppState, event: InputEvent) {
             if let (Some(btn), Some(st)) = (event.button, event.state) {
                 if is_pen_event(&event) {
                     let mut device = state.pen_device.lock().await;
+                    ensure_pen_device_warmed(state, &mut device, &event, abs_x, abs_y);
                     // For pen tip release, force contact/pressure to 0 even if browser
                     // reports a stale non-zero pressure sample on pointer/button up.
                     // This prevents accidental stroke bridging on resume in drawing apps.
