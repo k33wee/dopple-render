@@ -35,9 +35,9 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                 } else {
                     widget::button::standard(mode.label())
                 }
-                .width(Length::FillPortion(1))
+                .width(Length::Fill)
                 .on_press(Message::SelectServerSecurityMode(*mode));
-                row.push(btn)
+                row.push(widget::container(btn).width(Length::FillPortion(1)))
             },
         );
 
@@ -118,9 +118,9 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                 } else {
                     widget::button::standard(profile.label())
                 }
-                .width(Length::FillPortion(1))
+                .width(Length::Fill)
                 .on_press(Message::SelectInteractionProfile(*profile));
-                row.push(btn)
+                row.push(widget::container(btn).width(Length::FillPortion(1)))
             },
         );
 
@@ -170,13 +170,17 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                     widget::row::with_capacity(2)
                         .spacing(8)
                         .width(Length::Fill)
-                        .push(widget::text::title4("Viewer URL"))
+                        .push(
+                            widget::container(widget::text::title4("Viewer URL"))
+                                .width(Length::FillPortion(3)),
+                        )
                         .push(
                             widget::button::standard(if state.viewer_url_expanded {
                                 "Hide"
                             } else {
                                 "Show"
                             })
+                            .width(Length::FillPortion(1))
                             .on_press(Message::ToggleViewerUrlExpanded),
                         ),
                 )
@@ -215,13 +219,17 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                         widget::row::with_capacity(2)
                             .spacing(8)
                             .width(Length::Fill)
-                            .push(widget::text::title4("Session info"))
+                            .push(
+                                widget::container(widget::text::title4("Session info"))
+                                    .width(Length::FillPortion(3)),
+                            )
                             .push(
                                 widget::button::standard(if state.session_info_expanded {
                                     "Hide"
                                 } else {
                                     "Show"
                                 })
+                                .width(Length::FillPortion(1))
                                 .on_press(Message::ToggleSessionInfoExpanded),
                             ),
                     )
@@ -259,27 +267,36 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
             content = content.push(info_sheet);
         }
 
-        let action_row = widget::row::with_capacity(2)
+        let action_row = widget::row::with_capacity(3)
             .spacing(8)
             .width(Length::Fill)
             .push(
-                if state.pointer_enabled {
-                    widget::button::suggested("Disable Pointer")
-                } else {
-                    widget::button::standard("Enable Pointer")
-                }
-                .width(Length::FillPortion(1))
-                .on_press(Message::TogglePointerControl),
+                widget::container(
+                    if state.pointer_enabled {
+                        widget::button::suggested("Disable Pointer")
+                    } else {
+                        widget::button::standard("Enable Pointer")
+                    }
+                    .width(Length::Fill)
+                    .on_press(Message::TogglePointerControl),
+                )
+                .width(Length::FillPortion(1)),
             )
             .push(
-                widget::button::standard("Copy URL")
-                    .width(Length::FillPortion(1))
-                    .on_press(Message::CopyUrlRequested(share_url.clone())),
+                widget::container(
+                    widget::button::standard("Copy URL")
+                        .width(Length::Fill)
+                        .on_press(Message::CopyUrlRequested(share_url.clone())),
+                )
+                .width(Length::FillPortion(1)),
             )
             .push(
-                widget::button::destructive("Stop")
-                    .width(Length::FillPortion(1))
-                    .on_press(Message::StopMirror),
+                widget::container(
+                    widget::button::destructive("Stop")
+                        .width(Length::Fill)
+                        .on_press(Message::StopMirror),
+                )
+                .width(Length::FillPortion(1)),
             );
 
         content = content.push(
@@ -297,9 +314,9 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                 } else {
                     widget::button::standard(profile.label())
                 }
-                .width(Length::FillPortion(1))
+                .width(Length::Fill)
                 .on_press(Message::SelectInteractionProfile(*profile));
-                row.push(btn)
+                row.push(widget::container(btn).width(Length::FillPortion(1)))
             },
         );
 
