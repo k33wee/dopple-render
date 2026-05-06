@@ -15,13 +15,14 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 ### Core streaming
 
 - PipeWire portal screen capture integration.
-- GStreamer MJPEG stream pipeline.
+- GStreamer MJPEG stream pipeline tuned for low-latency browser playback (currently capped at 60 FPS on this setup).
 - Built-in Axum stream endpoint (`/stream`) for browser playback.
 - Built-in Axum control server (`/input`) and viewer page (`/` and `/viewer.html`).
 - Optional Secure LAN mode (HTTPS via local self-signed certificate).
 - Optional password protection with viewer login prompt (`/auth/*` + session cookie auth).
 - Live host-side pointer toggle to enable/disable remote input without stopping the stream.
 - Auto-generated viewer URL and QR code in applet popup.
+- Compact live popup with collapsible `Viewer URL` and `Session info` cards.
 
 ### Remote input pipeline
 
@@ -29,7 +30,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Absolute pointer mapping into host screen coordinates.
 - Left/middle/right button injection via uinput.
 - Scroll injection via relative wheel events (vertical + horizontal).
-- Window-aware coordinate mapping for focused-window sharing.
+- Window-aware coordinate mapping for window shares using a watcher-side pinned selected-window geometry bridge.
 
 ### Apple Pencil / touch interaction (implemented)
 
@@ -59,6 +60,8 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Apple Pencil pressure capture (`PointerEvent.pressure`) and forwarding.
 - Touch vs pen distinction in event payloads and handling.
 - Visual pointer feedback with pressure-responsive cursor size.
+- Ordered pen-event transport to reduce stroke bridging from request reordering.
+- Deferred pen warm-up on first real pen coordinates to keep mirroring startup cursor-neutral.
 
 ### Interaction customization
 
@@ -83,8 +86,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Back/forward/reload/tab/search UI layer.
 - Annotation/drawing overlays.
 - Formal accessibility validation for custom touch behavior and zoom interactions.
-- For window-share sessions, blocking remote input when the originally selected window loses focus is not implemented because the screencast portal did not expose a reliable selected-window identifier on this tested setup (`stream_id`/`mapping_id` were `None`).
-- On mirroring startup, the host cursor may briefly jump to the top-left corner before the first real remote motion event arrives; this is currently treated as a virtual absolute-input initialization side effect rather than a selected-window mismatch.
+- Strict focus-gating of remote input based on a true portal-provided selected-window identity is still not implemented because the screencast portal did not expose a direct reliable compositor-window identifier on this tested setup (`stream_id`/`mapping_id` were `None` or not usable as a toplevel id bridge). Current window-share mapping instead uses a watcher-side resolved pinned window heuristic.
 
 ## Quick start
 

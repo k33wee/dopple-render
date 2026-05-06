@@ -21,18 +21,19 @@ Primary target workflow:
 ### 2.1 Streaming and transport
 
 - PipeWire screencast portal capture
-- GStreamer MJPEG streaming pipeline
+- GStreamer MJPEG streaming pipeline tuned for low-latency browser playback, currently capped at 60 FPS on this setup
 - Axum-based stream endpoint (`/stream`) for MJPEG playback
 - Axum-based control server for remote input events (`/input`)
 - optional Secure LAN TLS mode (HTTPS with self-signed cert)
 - browser viewer page served by the app
 - generated share URL and QR code in the applet popup
+- compact live popup with collapsible `Viewer URL` and `Session info` cards
 
 ### 2.2 Remote pointer and button control
 
 - absolute coordinate mapping from browser viewport into host coordinates
 - left, middle, and right click injection
-- window-aware mapping for focused-window sharing
+- window-share mapping pinned to a resolved selected window instead of following later focus changes
 - mouse/touch scroll injection through virtual wheel events
 
 ### 2.3 Touch and Apple Pencil interaction model
@@ -101,7 +102,8 @@ It also uses:
 
 - non-zero X/Y axis resolution via `UI_ABS_SETUP`
 - a post-create settle delay
-- an initial pen proximity warm-up sequence
+- a deferred pen proximity warm-up sequence triggered at the first real pen coordinates instead of at session startup
+- ordered pen-event transport from browser to backend to reduce stroke bridging caused by request reordering
 
 ## 3) Current interaction decisions
 
@@ -194,9 +196,8 @@ Important notes:
 - iPad Air 4 does not support Apple Pencil hover
 - Safari does not expose Apple Pencil hardware double-tap button actions
 - iPadOS edge/system gestures cannot be fully disabled by a webpage
-- when a new virtual absolute input device is created for a mirroring session, the host cursor may briefly jump to the top-left corner before the first real remote motion event arrives; this is a current startup-side effect of absolute uinput device initialization and does not indicate a selected-window identity failure
 
-### 5.3 Selected-window identity is not reliably exposed by the portal here
+### 5.3 Selected-window identity is not directly exposed by the portal here
 
 For window screencast sessions, a desirable behavior would be:
 
@@ -222,16 +223,19 @@ Implication:
 - there is currently no confirmed stable cross-system identifier that directly links
   the portal-selected window to the watcher-observed focused window
 
-What did appear usable:
+What is implemented instead:
 
-- geometry correlation was suggestive in testing
-- example: selected stream size matched the focused terminal window geometry
+- the app now resolves the selected shared window against the watcher inventory using
+  portal-reported size plus a small tolerance
+- once resolved, the chosen watcher window is pinned for coordinate mapping and later
+  focus changes to other windows no longer overwrite active mapping geometry
 
-Why this was not implemented:
+What remains unimplemented:
 
-- geometry/title/app_id matching would be heuristic only
-- it may break if multiple windows share similar size, titles change, or windows are resized
-- therefore, focus-gating input based on the “selected window identity” is currently documented as unimplemented rather than enforced unreliably
+- strict focus-gating or permission decisions based on a true portal-provided selected-window
+  identity are still not implemented
+- the current bridge is still heuristic and can become ambiguous if multiple windows share
+  the same size characteristics
 
 ## 6) Current testing posture
 
