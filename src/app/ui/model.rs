@@ -64,6 +64,8 @@ pub struct AppModel {
     pub(super) tls_status: Option<TlsStatus>,
     pub(super) pointer_enabled: bool,
     pub(super) pointer_enabled_shared: Option<Arc<AtomicBool>>,
+    pub(super) viewer_url_expanded: bool,
+    pub(super) session_info_expanded: bool,
     pub(super) require_password: bool,
     pub(super) password_input: String,
 }

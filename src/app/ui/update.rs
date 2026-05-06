@@ -47,6 +47,14 @@ pub(super) fn handle_message(
             });
             Task::none()
         }
+        Message::ToggleViewerUrlExpanded => {
+            model.viewer_url_expanded = !model.viewer_url_expanded;
+            Task::none()
+        }
+        Message::ToggleSessionInfoExpanded => {
+            model.session_info_expanded = !model.session_info_expanded;
+            Task::none()
+        }
         Message::ToggleRequirePassword(enabled) => {
             model.require_password = enabled;
             if !enabled {
@@ -84,6 +92,8 @@ pub(super) fn handle_message(
             model.api_port = api_port;
             model.sharing_pid = pid;
             model.session_details = Some(info);
+            model.viewer_url_expanded = false;
+            model.session_info_expanded = false;
             model.server_security_mode = security_mode;
             model.tls_status = tls_status;
             if let Some(shared) = &model.pointer_enabled_shared {
@@ -109,6 +119,8 @@ pub(super) fn handle_message(
             model.tls_status = None;
             model.pointer_enabled = true;
             model.pointer_enabled_shared = None;
+            model.viewer_url_expanded = false;
+            model.session_info_expanded = false;
             Task::none()
         }
         Message::StopMirror => stop_mirror(model),
@@ -208,6 +220,8 @@ fn stop_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.tls_status = None;
     model.pointer_enabled = true;
     model.pointer_enabled_shared = None;
+    model.viewer_url_expanded = false;
+    model.session_info_expanded = false;
 
     if let Some(tx) = model.axum_shutdown_tx.take() {
         let _ = tx.send(());

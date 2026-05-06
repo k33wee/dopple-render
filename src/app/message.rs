@@ -25,6 +25,8 @@ pub enum Message {
     SelectInteractionProfile(InteractionTuningProfile),
     SelectServerSecurityMode(ServerSecurityMode),
     TogglePointerControl,
+    ToggleViewerUrlExpanded,
+    ToggleSessionInfoExpanded,
     ToggleRequirePassword(bool),
     PasswordInputChanged(String),
 }

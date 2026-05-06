@@ -164,20 +164,100 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
         }
 
         let url_sheet = widget::container(
-            widget::column::with_capacity(2)
+            widget::column::with_capacity(3)
                 .spacing(6)
-                .push(widget::text("Viewer URL:"))
                 .push(
+                    widget::row::with_capacity(2)
+                        .spacing(8)
+                        .width(Length::Fill)
+                        .push(widget::text::title4("Viewer URL"))
+                        .push(
+                            widget::button::standard(if state.viewer_url_expanded {
+                                "Hide"
+                            } else {
+                                "Show"
+                            })
+                            .on_press(Message::ToggleViewerUrlExpanded),
+                        ),
+                )
+                .push_maybe(state.viewer_url_expanded.then(|| {
                     widget::text(share_url.clone())
                         .size(13)
                         .width(Length::Fill)
-                        .wrapping(Wrapping::WordOrGlyph),
-                ),
+                        .wrapping(Wrapping::WordOrGlyph)
+                })),
         )
         .width(Length::Fill)
         .class(theme::Container::Card)
         .padding(12);
         content = content.push(url_sheet);
+
+        let tls_note = if state.server_security_mode == ServerSecurityMode::SecureLanTls {
+            state.tls_status.as_ref().map(|tls_status| {
+                if tls_status.reused_existing {
+                    format!("TLS certificate in use: {}", tls_status.cert_path.display())
+                } else {
+                    format!(
+                        "Generated TLS certificate: {}",
+                        tls_status.cert_path.display()
+                    )
+                }
+            })
+        } else {
+            None
+        };
+
+        if state.status.is_some() || state.session_details.is_some() || tls_note.is_some() {
+            let info_sheet = widget::container(
+                widget::column::with_capacity(5)
+                    .spacing(6)
+                    .push(
+                        widget::row::with_capacity(2)
+                            .spacing(8)
+                            .width(Length::Fill)
+                            .push(widget::text::title4("Session info"))
+                            .push(
+                                widget::button::standard(if state.session_info_expanded {
+                                    "Hide"
+                                } else {
+                                    "Show"
+                                })
+                                .on_press(Message::ToggleSessionInfoExpanded),
+                            ),
+                    )
+                    .push_maybe(state.session_info_expanded.then(|| {
+                        let mut details_col = widget::column::with_capacity(3).spacing(6);
+                        if let Some(status) = &state.status {
+                            details_col = details_col.push(
+                                widget::text(format!("Status: {}", status))
+                                    .width(Length::Fill)
+                                    .size(13),
+                            );
+                        }
+                        if let Some(details) = &state.session_details {
+                            details_col = details_col.push(
+                                widget::text(format!("Session details: {}", details))
+                                    .size(12)
+                                    .width(Length::Fill)
+                                    .wrapping(Wrapping::WordOrGlyph),
+                            );
+                        }
+                        if let Some(tls_note) = tls_note.clone() {
+                            details_col = details_col.push(
+                                widget::text(tls_note)
+                                    .size(12)
+                                    .width(Length::Fill)
+                                    .wrapping(Wrapping::WordOrGlyph),
+                            );
+                        }
+                        details_col
+                    })),
+            )
+            .width(Length::Fill)
+            .class(theme::Container::Card)
+            .padding(12);
+            content = content.push(info_sheet);
+        }
 
         let action_row = widget::row::with_capacity(2)
             .spacing(8)
@@ -266,30 +346,14 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                 .padding(12),
         );
     }
-    if let Some(s) = &state.status {
+    if state.sharing_port.is_none()
+        && let Some(s) = &state.status
+    {
         content = content.push(
             widget::text(format!("Status: {}", s))
                 .width(Length::Fill)
                 .size(13),
         );
-    }
-    if state.sharing_port.is_some()
-        && let Some(details) = &state.session_details
-    {
-        content = content.push(widget::text(format!("Session details: {}", details)).size(12));
-    }
-    if state.server_security_mode == ServerSecurityMode::SecureLanTls
-        && let Some(tls_status) = &state.tls_status
-    {
-        let tls_note = if tls_status.reused_existing {
-            format!("TLS certificate in use: {}", tls_status.cert_path.display())
-        } else {
-            format!(
-                "Generated TLS certificate: {}",
-                tls_status.cert_path.display()
-            )
-        };
-        content = content.push(widget::text(tls_note).size(12));
     }
 
     Element::from(state.core.applet.popup_container(content)).map(cosmic::Action::App)

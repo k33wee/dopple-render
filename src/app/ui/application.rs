@@ -49,6 +49,8 @@ impl cosmic::Application for AppModel {
                 tls_status: None,
                 pointer_enabled: true,
                 pointer_enabled_shared: None,
+                viewer_url_expanded: false,
+                session_info_expanded: false,
                 require_password: false,
                 password_input: String::new(),
             },
