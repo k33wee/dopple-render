@@ -112,6 +112,12 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
                         .ok()
                         .and_then(|selected| selected.clone())
                         .is_some_and(|selected| selected == format!("{:?}", ext_id));
+                    let selected_window_pinned = state
+                        .selected_window_ext_id
+                        .lock()
+                        .ok()
+                        .and_then(|selected| selected.clone())
+                        .is_some();
 
                     if selected_matches {
                         log::info!(
@@ -132,7 +138,7 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
                             width,
                             height,
                         });
-                    } else if is_focused {
+                    } else if is_focused && !selected_window_pinned {
                         log::info!(
                             "Focused window geometry update: ext_id={:?} cosmic_id={:?} title={:?} app_id={:?} geom=({}, {}, {}x{})",
                             ext_id,
@@ -204,8 +210,14 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
                         .ok()
                         .and_then(|selected| selected.clone())
                         .is_some_and(|selected| selected == format!("{:?}", ext_id));
+                    let selected_window_pinned = state
+                        .selected_window_ext_id
+                        .lock()
+                        .ok()
+                        .and_then(|selected| selected.clone())
+                        .is_some();
 
-                    if changed && focused && !selected_matches {
+                    if changed && focused && !selected_matches && !selected_window_pinned {
                         let mut active = state.active_geometry.lock().unwrap();
                         *active = Some(geom);
                     }
