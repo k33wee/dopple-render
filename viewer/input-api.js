@@ -7,17 +7,50 @@ export function getPointerKind(e) {
 }
 
 export function createInputApi({ streamImg, apiPort }) {
-    function postInput(payload) {
-        const endpoint = apiPort
-            ? `${window.location.protocol}//${window.location.hostname || '127.0.0.1'}:${apiPort}/input`
-            : '/input';
+    const endpoint = apiPort
+        ? `${window.location.protocol}//${window.location.hostname || '127.0.0.1'}:${apiPort}/input`
+        : '/input';
+    let queuedPenPayloads = [];
+    let penFlushScheduled = false;
+    let penSendChain = Promise.resolve();
 
-        fetch(endpoint, {
+    function postPayload(payload) {
+        return fetch(endpoint, {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
-        }).catch(err => console.error(err));
+        });
+    }
+
+    function flushQueuedPenPayloads() {
+        penFlushScheduled = false;
+        if (queuedPenPayloads.length === 0) return;
+
+        const payloads = queuedPenPayloads;
+        queuedPenPayloads = [];
+        const body = payloads.length === 1 ? payloads[0] : payloads;
+
+        penSendChain = penSendChain
+            .catch(() => {})
+            .then(() => postPayload(body))
+            .catch(err => console.error(err));
+    }
+
+    function schedulePenFlush() {
+        if (penFlushScheduled) return;
+        penFlushScheduled = true;
+        queueMicrotask(flushQueuedPenPayloads);
+    }
+
+    function postInput(payload) {
+        if (payload.pointer_type === 'pen') {
+            queuedPenPayloads.push(payload);
+            schedulePenFlush();
+            return;
+        }
+
+        postPayload(payload).catch(err => console.error(err));
     }
 
     function buildBasePayload(e, mapped, pointerType) {

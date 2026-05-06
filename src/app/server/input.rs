@@ -1,4 +1,4 @@
-use super::{AppState, InputEvent};
+use super::{AppState, InputEvent, InputPayload};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -60,7 +60,6 @@ fn sync_pen_frame(
     stylus2: i32,
     tool_pen: i32,
 ) {
-    let _ = device.send(uinput::event::controller::Digi::Touch, touch);
     let _ = device.send(uinput::event::absolute::Position::X, abs_x);
     let _ = device.send(uinput::event::absolute::Position::Y, abs_y);
     let _ = device.send(uinput::event::absolute::Digi::Pressure, pressure);
@@ -75,12 +74,13 @@ fn sync_pen_frame(
     let _ = device.send(uinput::event::controller::Digi::Stylus, stylus);
     let _ = device.send(uinput::event::controller::Digi::Stylus2, stylus2);
     let _ = device.send(uinput::event::controller::Digi::Pen, tool_pen);
+    let _ = device.send(uinput::event::controller::Digi::Touch, touch);
 }
 
 pub async fn input_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
     headers: axum::http::HeaderMap,
-    axum::extract::Json(event): axum::extract::Json<InputEvent>,
+    axum::extract::Json(payload): axum::extract::Json<InputPayload>,
 ) -> impl axum::response::IntoResponse {
     if !state.auth.is_authorized_headers(&headers) {
         return axum::http::StatusCode::UNAUTHORIZED;
@@ -90,6 +90,14 @@ pub async fn input_handler(
         return axum::http::StatusCode::OK;
     }
 
+    for event in payload.into_events() {
+        process_input_event(&state, event).await;
+    }
+
+    axum::http::StatusCode::OK
+}
+
+async fn process_input_event(state: &AppState, event: InputEvent) {
     let screen_sz = *state.screen_size.lock().unwrap();
 
     // We created uinput with max = 32767
@@ -224,7 +232,13 @@ pub async fn input_handler(
                     };
 
                     let pressure_or_touch = if btn == 0 {
-                        st as i32
+                        if st == 0 {
+                            0
+                        } else if pressure > 0 {
+                            1
+                        } else {
+                            0
+                        }
                     } else if pressure > 0 {
                         1
                     } else {
@@ -337,7 +351,6 @@ pub async fn input_handler(
         }
         _ => {}
     }
-    axum::http::StatusCode::OK
 }
 
 #[cfg(test)]
@@ -437,6 +450,42 @@ mod tests {
             };
 
         assert_eq!(computed_press_pressure, 0);
+    }
+
+    #[test]
+    fn pen_tip_button_down_without_pressure_does_not_create_contact() {
+        let press_event = InputEvent {
+            event_type: "button".to_string(),
+            x: 0.4,
+            y: 0.6,
+            pointer_type: Some("pen".to_string()),
+            pressure: Some(0.0),
+            tilt_x: Some(0.0),
+            tilt_y: Some(0.0),
+            button: Some(0),
+            state: Some(1),
+            delta_x: None,
+            delta_y: None,
+            zoom_delta: None,
+        };
+
+        let pressure = pressure_value(&press_event);
+        let pressure_or_touch = if press_event.button == Some(0) {
+            if press_event.state == Some(0) {
+                0
+            } else if pressure > 0 {
+                1
+            } else {
+                0
+            }
+        } else if pressure > 0 {
+            1
+        } else {
+            0
+        };
+
+        assert_eq!(pressure, 0);
+        assert_eq!(pressure_or_touch, 0);
     }
 
     #[test]

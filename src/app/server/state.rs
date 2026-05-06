@@ -191,7 +191,7 @@ pub fn clear_auth_cookie_header(secure: bool) -> String {
     )
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize)]
 pub struct InputEvent {
     pub event_type: String,
     pub x: f64,
@@ -205,6 +205,22 @@ pub struct InputEvent {
     pub delta_x: Option<f64>,
     pub delta_y: Option<f64>,
     pub zoom_delta: Option<f64>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub enum InputPayload {
+    Single(InputEvent),
+    Batch(Vec<InputEvent>),
+}
+
+impl InputPayload {
+    pub fn into_events(self) -> Vec<InputEvent> {
+        match self {
+            InputPayload::Single(event) => vec![event],
+            InputPayload::Batch(events) => events,
+        }
+    }
 }
 
 #[cfg(test)]
