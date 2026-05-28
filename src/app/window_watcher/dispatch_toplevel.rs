@@ -1,5 +1,5 @@
 use super::state::WatcherState;
-use super::types::WindowGeometry;
+use super::types::{PointerTargetMode, WindowGeometry};
 use cosmic_protocols::toplevel_info::v1::client::{
     zcosmic_toplevel_handle_v1, zcosmic_toplevel_info_v1,
 };
@@ -65,6 +65,12 @@ impl Dispatch<ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1, ()> fo
                     && selected.as_deref() == Some(&format!("{:?}", id))
                 {
                     *selected = None;
+                    if let Ok(mut active) = state.active_geometry.lock() {
+                        *active = None;
+                    }
+                    if let Ok(mut mode) = state.pointer_target_mode.lock() {
+                        *mode = PointerTargetMode::AwaitingSelection;
+                    }
                 }
             }
             _ => {}
@@ -92,17 +98,13 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
                     height,
                     ..
                 } => {
-                    let (title, app_id, is_focused) = {
+                    let (title, app_id) = {
                         let window = state.windows.entry(ext_id.clone()).or_default();
                         window.x = x;
                         window.y = y;
                         window.width = width;
                         window.height = height;
-                        (
-                            window.title.clone(),
-                            window.app_id.clone(),
-                            window.is_focused,
-                        )
+                        (window.title.clone(), window.app_id.clone())
                     };
                     state.sync_window_snapshot(&ext_id, Some(&cosmic_id));
 
@@ -112,35 +114,10 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
                         .ok()
                         .and_then(|selected| selected.clone())
                         .is_some_and(|selected| selected == format!("{:?}", ext_id));
-                    let selected_window_pinned = state
-                        .selected_window_ext_id
-                        .lock()
-                        .ok()
-                        .and_then(|selected| selected.clone())
-                        .is_some();
 
                     if selected_matches {
                         log::info!(
                             "Selected window geometry update: ext_id={:?} cosmic_id={:?} title={:?} app_id={:?} geom=({}, {}, {}x{})",
-                            ext_id,
-                            cosmic_id,
-                            title,
-                            app_id,
-                            x,
-                            y,
-                            width,
-                            height
-                        );
-                        let mut active = state.active_geometry.lock().unwrap();
-                        *active = Some(WindowGeometry {
-                            x,
-                            y,
-                            width,
-                            height,
-                        });
-                    } else if is_focused && !selected_window_pinned {
-                        log::info!(
-                            "Focused window geometry update: ext_id={:?} cosmic_id={:?} title={:?} app_id={:?} geom=({}, {}, {}x{})",
                             ext_id,
                             cosmic_id,
                             title,
@@ -202,24 +179,6 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
                             geom.width,
                             geom.height
                         );
-                    }
-
-                    let selected_matches = state
-                        .selected_window_ext_id
-                        .lock()
-                        .ok()
-                        .and_then(|selected| selected.clone())
-                        .is_some_and(|selected| selected == format!("{:?}", ext_id));
-                    let selected_window_pinned = state
-                        .selected_window_ext_id
-                        .lock()
-                        .ok()
-                        .and_then(|selected| selected.clone())
-                        .is_some();
-
-                    if changed && focused && !selected_matches && !selected_window_pinned {
-                        let mut active = state.active_geometry.lock().unwrap();
-                        *active = Some(geom);
                     }
                 }
                 _ => {}

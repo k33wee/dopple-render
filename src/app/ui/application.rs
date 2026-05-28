@@ -1,4 +1,4 @@
-use super::model::{AppModel, InteractionTuningProfile};
+use super::model::{AppModel, DEFAULT_SHARE_PORT, InteractionTuningProfile};
 use super::popup::popup_content;
 use super::update::handle_message;
 use crate::app::Message;
@@ -8,6 +8,17 @@ use cosmic::iced::{Length, Rectangle, Subscription};
 use cosmic::prelude::*;
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::widget;
+use std::time::Duration;
+
+fn panel_icon_name(model: &AppModel) -> &'static str {
+    if model.sharing_port.is_some() {
+        "emblem-shared-symbolic"
+    } else if model.capturing {
+        "media-record-symbolic"
+    } else {
+        "display-symbolic"
+    }
+}
 
 impl cosmic::Application for AppModel {
     type Executor = cosmic::executor::Default;
@@ -53,6 +64,10 @@ impl cosmic::Application for AppModel {
                 session_info_expanded: false,
                 require_password: false,
                 password_input: String::new(),
+                share_port_input: DEFAULT_SHARE_PORT.to_string(),
+                pointer_target_options: Vec::new(),
+                pointer_target_selection: None,
+                shared_source_pointer_target_available: false,
             },
             Task::none(),
         )
@@ -72,10 +87,11 @@ impl cosmic::Application for AppModel {
         );
 
         let have_popup = self.popup;
+        let icon_name = panel_icon_name(self);
         let btn = self
             .core
             .applet
-            .icon_button("display-symbolic")
+            .icon_button(icon_name)
             .on_press_with_rectangle(move |offset, bounds| {
                 if let Some(id) = have_popup {
                     Message::Surface(destroy_popup(id))
@@ -138,6 +154,41 @@ impl cosmic::Application for AppModel {
     }
 
     fn subscription(&self) -> Subscription<Self::Message> {
-        Subscription::none()
+        if self.popup.is_some() && self.sharing_port.is_some() {
+            cosmic::iced::time::every(Duration::from_millis(500))
+                .map(|_| Message::RefreshPointerTargets)
+        } else {
+            Subscription::none()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::panel_icon_name;
+    use crate::app::ui::AppModel;
+
+    #[test]
+    fn panel_icon_defaults_to_display_when_idle() {
+        let model = AppModel::default();
+        assert_eq!(panel_icon_name(&model), "display-symbolic");
+    }
+
+    #[test]
+    fn panel_icon_uses_record_symbol_while_capturing() {
+        let model = AppModel {
+            capturing: true,
+            ..AppModel::default()
+        };
+        assert_eq!(panel_icon_name(&model), "media-record-symbolic");
+    }
+
+    #[test]
+    fn panel_icon_uses_shared_symbol_when_live() {
+        let model = AppModel {
+            sharing_port: Some(1234),
+            ..AppModel::default()
+        };
+        assert_eq!(panel_icon_name(&model), "emblem-shared-symbolic");
     }
 }

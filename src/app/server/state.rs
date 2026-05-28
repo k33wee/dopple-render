@@ -28,6 +28,8 @@ pub struct AppState {
     pub stream_position: Option<(i32, i32)>,
     pub active_geometry:
         std::sync::Arc<std::sync::Mutex<Option<crate::app::window_watcher::WindowGeometry>>>,
+    pub pointer_target_mode:
+        std::sync::Arc<std::sync::Mutex<crate::app::window_watcher::PointerTargetMode>>,
     pub screen_size: std::sync::Arc<std::sync::Mutex<(i32, i32)>>,
     pub scroll_remainder: std::sync::Arc<std::sync::Mutex<(f64, f64)>>,
     pub zoom_remainder: std::sync::Arc<std::sync::Mutex<f64>>,

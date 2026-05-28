@@ -30,7 +30,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Absolute pointer mapping into host screen coordinates.
 - Left/middle/right button injection via uinput.
 - Scroll injection via relative wheel events (vertical + horizontal).
-- Window-aware coordinate mapping for window shares using a watcher-side pinned selected-window geometry bridge.
+- Window-aware coordinate mapping using an explicit popup-selected pointer target (`Fullscreen / source` or a live window).
 
 ### Apple Pencil / touch interaction (implemented)
 
@@ -86,7 +86,7 @@ For the authoritative snapshot of implemented features, interaction decisions, a
 - Back/forward/reload/tab/search UI layer.
 - Annotation/drawing overlays.
 - Formal accessibility validation for custom touch behavior and zoom interactions.
-- Strict focus-gating of remote input based on a true portal-provided selected-window identity is still not implemented because the screencast portal did not expose a direct reliable compositor-window identifier on this tested setup (`stream_id`/`mapping_id` were `None` or not usable as a toplevel id bridge). Current window-share mapping instead uses a watcher-side resolved pinned window heuristic.
+- Strict focus-gating of remote input based on a true portal-provided selected-window identity is still not implemented because the screencast portal did not expose a direct reliable compositor-window identifier on this tested setup (`stream_id`/`mapping_id` were `None` or not usable as a toplevel id bridge).
 
 ## Quick start
 
@@ -132,11 +132,20 @@ cargo run
 2. Choose connection security mode:
    - **Standard LAN (HTTP)**
    - **Secure LAN (HTTPS)**
-3. Choose an interaction profile (optional).
-4. Click **Start Mirroring**.
-5. Open the generated URL or scan the QR code.
-6. If using Secure LAN, trust the generated self-signed certificate on your client device.
-7. Control from browser.
+3. Keep the default share port (`4242`) or enter a different port.
+4. Choose an interaction profile (optional).
+5. Click **Start Mirroring**.
+6. Open the generated URL or scan the QR code.
+7. If using Secure LAN, trust the generated self-signed certificate on your client device.
+8. In the live popup, choose a **Pointer target**:
+   - **Fullscreen / source** for display-level mapping
+   - a specific live window for window-targeted mapping
+9. Control from browser.
+
+Port note:
+
+- The share port defaults to `4242` and can be changed before starting mirroring.
+- If the chosen port is already in use, startup will fail with a bind error and you can retry with a different port.
 
 ### Password-protected sessions
 

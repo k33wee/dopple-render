@@ -1,5 +1,5 @@
 use crate::app::server::ServerSecurityMode;
-use crate::app::ui::InteractionTuningProfile;
+use crate::app::ui::{InteractionTuningProfile, PointerTargetId};
 
 pub type MirrorResult = Result<
     (
@@ -11,6 +11,8 @@ pub type MirrorResult = Result<
         Option<crate::app::server::TlsStatus>,
         Option<String>,
         Option<std::sync::mpsc::Sender<()>>,
+        bool,
+        bool,
     ),
     String,
 >;
@@ -24,9 +26,12 @@ pub enum Message {
     CopyUrlRequested(String),
     SelectInteractionProfile(InteractionTuningProfile),
     SelectServerSecurityMode(ServerSecurityMode),
+    RefreshPointerTargets,
+    SelectPointerTarget(PointerTargetId),
     TogglePointerControl,
     ToggleViewerUrlExpanded,
     ToggleSessionInfoExpanded,
     ToggleRequirePassword(bool),
     PasswordInputChanged(String),
+    SharePortInputChanged(String),
 }

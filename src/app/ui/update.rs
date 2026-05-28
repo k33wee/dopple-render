@@ -1,5 +1,7 @@
 use super::model::AppModel;
 use crate::app::Message;
+use crate::app::ui::PointerTargetId;
+use crate::app::window_watcher::spawn_watcher;
 use cosmic::prelude::*;
 use std::sync::{
     Arc,
@@ -35,6 +37,11 @@ pub(super) fn handle_message(
             model.status = Some(format!("Connection mode set to {}", mode.label()));
             Task::none()
         }
+        Message::RefreshPointerTargets => {
+            model.refresh_pointer_target_options();
+            Task::none()
+        }
+        Message::SelectPointerTarget(target) => select_pointer_target(model, target),
         Message::TogglePointerControl => {
             model.pointer_enabled = !model.pointer_enabled;
             if let Some(shared) = &model.pointer_enabled_shared {
@@ -71,6 +78,11 @@ pub(super) fn handle_message(
             model.password_input = value;
             Task::none()
         }
+        Message::SharePortInputChanged(value) => {
+            model.share_port_input = AppModel::sanitize_share_port_input(&value);
+            model.error = None;
+            Task::none()
+        }
         Message::Surface(cosmic::surface::Action::DestroyPopup(id)) => destroy_popup(model, id),
         Message::Surface(a) => {
             cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(a)))
@@ -84,10 +96,21 @@ pub(super) fn handle_message(
             tls_status,
             token,
             api_shutdown_tx,
+            is_window_share,
+            shared_source_pointer_target_available,
         ))) => {
             model.capturing = false;
             model.error = None;
-            model.status = Some("Mirroring is active".to_string());
+            model.status = Some(
+                if is_window_share && shared_source_pointer_target_available {
+                    "Mirroring is active. Choose a pointer target window or shared source."
+                        .to_string()
+                } else if is_window_share {
+                    "Mirroring is active. Select a pointer target window.".to_string()
+                } else {
+                    "Mirroring is active".to_string()
+                },
+            );
             model.sharing_port = port;
             model.api_port = api_port;
             model.sharing_pid = pid;
@@ -96,6 +119,7 @@ pub(super) fn handle_message(
             model.session_info_expanded = false;
             model.server_security_mode = security_mode;
             model.tls_status = tls_status;
+            model.shared_source_pointer_target_available = shared_source_pointer_target_available;
             if let Some(shared) = &model.pointer_enabled_shared {
                 shared.store(model.pointer_enabled, Ordering::Relaxed);
             }
@@ -104,6 +128,7 @@ pub(super) fn handle_message(
             }
             model.axum_shutdown_tx = api_shutdown_tx;
             model.refresh_share_artifacts();
+            model.refresh_pointer_target_options();
             Task::none()
         }
         Message::MirrorReady(Err(e)) => {
@@ -121,6 +146,10 @@ pub(super) fn handle_message(
             model.pointer_enabled_shared = None;
             model.viewer_url_expanded = false;
             model.session_info_expanded = false;
+            model.pointer_target_options.clear();
+            model.pointer_target_selection = None;
+            model.shared_source_pointer_target_available = false;
+            spawn_watcher().clear_selected_window();
             Task::none()
         }
         Message::StopMirror => stop_mirror(model),
@@ -146,6 +175,15 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
         return Task::none();
     }
 
+    let requested_port = match model.requested_share_port() {
+        Ok(port) => port,
+        Err(err) => {
+            model.error = Some(err.clone());
+            model.status = Some("Set a valid share port before starting mirroring.".to_string());
+            return Task::none();
+        }
+    };
+
     model.capturing = true;
     model.status = Some("Waiting for screen-share permission...".to_string());
     model.error = None;
@@ -153,7 +191,11 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.qr_data = None;
     model.session_details = None;
     model.tls_status = None;
+    model.pointer_target_options.clear();
+    model.pointer_target_selection = None;
+    model.shared_source_pointer_target_available = false;
     model.pointer_enabled = true;
+    spawn_watcher().clear_selected_window();
     let pointer_enabled = Arc::new(AtomicBool::new(true));
     model.pointer_enabled_shared = Some(pointer_enabled.clone());
     let token = model.restore_token.clone();
@@ -175,6 +217,7 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
                 security_mode,
                 password,
                 pointer_enabled,
+                requested_port,
             )
             .await,
         ))
@@ -222,6 +265,11 @@ fn stop_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.pointer_enabled_shared = None;
     model.viewer_url_expanded = false;
     model.session_info_expanded = false;
+    model.pointer_target_options.clear();
+    model.pointer_target_selection = None;
+    model.shared_source_pointer_target_available = false;
+
+    spawn_watcher().clear_selected_window();
 
     if let Some(tx) = model.axum_shutdown_tx.take() {
         let _ = tx.send(());
@@ -231,5 +279,40 @@ fn stop_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     }
 
     model.status = Some("Stopped sharing".to_string());
+    Task::none()
+}
+
+fn select_pointer_target(
+    model: &mut AppModel,
+    target: PointerTargetId,
+) -> Task<cosmic::Action<Message>> {
+    let watcher = spawn_watcher();
+
+    match &target {
+        PointerTargetId::SharedSource => {
+            watcher.select_shared_source();
+            model.error = None;
+            model.status = Some("Pointer target set to Fullscreen / source".to_string());
+        }
+        PointerTargetId::Window(ext_id) => {
+            if watcher.select_window(ext_id) {
+                model.error = None;
+                model.status = model
+                    .pointer_target_options
+                    .iter()
+                    .find(|option| option.id == target)
+                    .map(|option| format!("Pointer target set to {}", option.label))
+                    .or_else(|| Some("Pointer target window selected".to_string()));
+            } else {
+                model.refresh_pointer_target_options();
+                model.error = Some("The selected window is no longer available.".to_string());
+                model.status =
+                    Some("Selected window disappeared; choose another active window.".to_string());
+                return Task::none();
+            }
+        }
+    }
+
+    model.refresh_pointer_target_options();
     Task::none()
 }

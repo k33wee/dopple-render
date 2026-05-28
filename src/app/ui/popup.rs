@@ -35,9 +35,9 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                 } else {
                     widget::button::standard(mode.label())
                 }
-                .width(Length::FillPortion(1))
+                .width(Length::Fill)
                 .on_press(Message::SelectServerSecurityMode(*mode));
-                row.push(btn)
+                row.push(widget::container(btn).width(Length::FillPortion(1)))
             },
         );
 
@@ -118,9 +118,9 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                 } else {
                     widget::button::standard(profile.label())
                 }
-                .width(Length::FillPortion(1))
+                .width(Length::Fill)
                 .on_press(Message::SelectInteractionProfile(*profile));
-                row.push(btn)
+                row.push(widget::container(btn).width(Length::FillPortion(1)))
             },
         );
 
@@ -149,6 +149,55 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                 .padding(16),
         );
 
+        let pointer_target_helper =
+            "Choose a window target or use Fullscreen / source for display-level mapping.";
+
+        let selected_pointer_target =
+            state
+                .pointer_target_selection
+                .as_ref()
+                .and_then(|selected| {
+                    state
+                        .pointer_target_options
+                        .iter()
+                        .find(|option| &option.id == selected)
+                });
+
+        let target_picker = cosmic::iced::widget::pick_list(
+            state.pointer_target_options.clone(),
+            selected_pointer_target,
+            |option| Message::SelectPointerTarget(option.id),
+        )
+        .placeholder("Choose pointer target...")
+        .width(Length::Fill);
+
+        let selected_pointer_target_detail =
+            selected_pointer_target.map(|option| option.detail.clone());
+
+        let target_sheet = widget::container(
+            widget::column::with_capacity(5)
+                .spacing(8)
+                .push(widget::text::title4("Pointer target"))
+                .push(widget::text(pointer_target_helper))
+                .push(target_picker)
+                .push_maybe(selected_pointer_target_detail.map(|detail| {
+                    widget::text(detail)
+                        .size(12)
+                        .width(Length::Fill)
+                        .wrapping(Wrapping::WordOrGlyph)
+                }))
+                .push_maybe((state.pointer_target_options.len() <= 1).then(|| {
+                    widget::text::caption(
+                        "Waiting for additional active windows from the compositor...",
+                    )
+                })),
+        )
+        .width(Length::Fill)
+        .class(theme::Container::Card)
+        .padding(12);
+
+        content = content.push(target_sheet);
+
         if let Some(qr_data) = &state.qr_data {
             let qr_sheet = widget::container(
                 widget::column::with_capacity(1).push(
@@ -170,13 +219,17 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                     widget::row::with_capacity(2)
                         .spacing(8)
                         .width(Length::Fill)
-                        .push(widget::text::title4("Viewer URL"))
+                        .push(
+                            widget::container(widget::text::title4("Viewer URL"))
+                                .width(Length::FillPortion(3)),
+                        )
                         .push(
                             widget::button::standard(if state.viewer_url_expanded {
                                 "Hide"
                             } else {
                                 "Show"
                             })
+                            .width(Length::FillPortion(1))
                             .on_press(Message::ToggleViewerUrlExpanded),
                         ),
                 )
@@ -215,13 +268,17 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                         widget::row::with_capacity(2)
                             .spacing(8)
                             .width(Length::Fill)
-                            .push(widget::text::title4("Session info"))
+                            .push(
+                                widget::container(widget::text::title4("Session info"))
+                                    .width(Length::FillPortion(3)),
+                            )
                             .push(
                                 widget::button::standard(if state.session_info_expanded {
                                     "Hide"
                                 } else {
                                     "Show"
                                 })
+                                .width(Length::FillPortion(1))
                                 .on_press(Message::ToggleSessionInfoExpanded),
                             ),
                     )
@@ -259,31 +316,41 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
             content = content.push(info_sheet);
         }
 
-        let action_row = widget::row::with_capacity(2)
+        let primary_actions = widget::row::with_capacity(2)
             .spacing(8)
             .width(Length::Fill)
             .push(
-                if state.pointer_enabled {
-                    widget::button::suggested("Disable Pointer")
-                } else {
-                    widget::button::standard("Enable Pointer")
-                }
-                .width(Length::FillPortion(1))
-                .on_press(Message::TogglePointerControl),
+                widget::container(
+                    if state.pointer_enabled {
+                        widget::button::standard("Disable Input")
+                    } else {
+                        widget::button::suggested("Enable Input")
+                    }
+                    .width(Length::Fill)
+                    .on_press(Message::TogglePointerControl),
+                )
+                .width(Length::FillPortion(1)),
             )
             .push(
-                widget::button::standard("Copy URL")
-                    .width(Length::FillPortion(1))
-                    .on_press(Message::CopyUrlRequested(share_url.clone())),
-            )
+                widget::container(
+                    widget::button::standard("Copy Link")
+                        .width(Length::Fill)
+                        .on_press(Message::CopyUrlRequested(share_url.clone())),
+                )
+                .width(Length::FillPortion(1)),
+            );
+
+        let action_column = widget::column::with_capacity(2)
+            .spacing(8)
+            .push(primary_actions)
             .push(
-                widget::button::destructive("Stop")
-                    .width(Length::FillPortion(1))
+                widget::button::destructive("Stop Sharing")
+                    .width(Length::Fill)
                     .on_press(Message::StopMirror),
             );
 
         content = content.push(
-            widget::container(action_row)
+            widget::container(action_column)
                 .width(Length::Fill)
                 .class(theme::Container::Card)
                 .padding(12),
@@ -297,19 +364,28 @@ pub(super) fn popup_content(state: &AppModel) -> Element<'_, cosmic::Action<Mess
                 } else {
                     widget::button::standard(profile.label())
                 }
-                .width(Length::FillPortion(1))
+                .width(Length::Fill)
                 .on_press(Message::SelectInteractionProfile(*profile));
-                row.push(btn)
+                row.push(widget::container(btn).width(Length::FillPortion(1)))
             },
         );
 
-        let intro = widget::column::with_capacity(3)
+        let port_input = widget::text_input("Share port", &state.share_port_input)
+            .on_input(Message::SharePortInputChanged)
+            .width(Length::Fill);
+
+        let intro = widget::column::with_capacity(6)
             .spacing(8)
             .push(widget::text::title3("Dopple Render"))
             .push(widget::text("Start sharing and connect from any device."))
             .push(widget::text::caption(
                 "A QR code will be generated automatically.",
-            ));
+            ))
+            .push(widget::text::title4("Share port"))
+            .push(widget::text(
+                "Default is 4242. Change it only if you need a different LAN port.",
+            ))
+            .push(port_input);
 
         let tuning_sheet = widget::container(
             widget::column::with_capacity(3)
