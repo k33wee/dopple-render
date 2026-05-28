@@ -1,4 +1,4 @@
-use super::types::{TrackedWindow, WindowGeometry};
+use super::types::{PointerTargetMode, TrackedWindow, WindowGeometry};
 use cosmic_protocols::toplevel_info::v1::client::zcosmic_toplevel_info_v1;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -36,6 +36,7 @@ pub(super) struct WatcherState {
     pub(super) screen_size: Arc<Mutex<(i32, i32)>>,
     pub(super) windows_snapshot: Arc<Mutex<HashMap<String, TrackedWindow>>>,
     pub(super) selected_window_ext_id: Arc<Mutex<Option<String>>>,
+    pub(super) pointer_target_mode: Arc<Mutex<PointerTargetMode>>,
 }
 
 fn compute_screen_bounds<'a, I>(outputs: I) -> Option<(i32, i32)>

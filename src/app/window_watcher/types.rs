@@ -1,18 +1,22 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::Duration;
 
-const WINDOW_MATCH_TOLERANCE_PX: i32 = 16;
-const WINDOW_RESOLVE_ATTEMPTS: usize = 15;
-const WINDOW_RESOLVE_INTERVAL_MS: u64 = 100;
+const APPLET_APP_ID: &str = "io.github.k33wee.dopple_render";
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WindowGeometry {
     pub x: i32,
     pub y: i32,
     pub width: i32,
     pub height: i32,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PointerTargetMode {
+    #[default]
+    AwaitingSelection,
+    SharedSource,
+    Window,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -25,12 +29,19 @@ pub struct TrackedWindow {
     pub is_focused: bool,
 }
 
+impl TrackedWindow {
+    pub fn has_geometry(&self) -> bool {
+        self.geometry.width > 0 && self.geometry.height > 0
+    }
+}
+
 #[derive(Clone)]
 pub struct WatcherData {
     pub active_geometry: Arc<Mutex<Option<WindowGeometry>>>,
     pub screen_size: Arc<Mutex<(i32, i32)>>,
     pub windows: Arc<Mutex<HashMap<String, TrackedWindow>>>,
     pub selected_window_ext_id: Arc<Mutex<Option<String>>>,
+    pub pointer_target_mode: Arc<Mutex<PointerTargetMode>>,
 }
 
 impl WatcherData {
@@ -38,112 +49,113 @@ impl WatcherData {
         if let Ok(mut selected) = self.selected_window_ext_id.lock() {
             *selected = None;
         }
+        if let Ok(mut active) = self.active_geometry.lock() {
+            *active = None;
+        }
+        if let Ok(mut mode) = self.pointer_target_mode.lock() {
+            *mode = PointerTargetMode::AwaitingSelection;
+        }
     }
 
-    pub fn resolve_and_track_selected_window(
-        &self,
-        width: i32,
-        height: i32,
-    ) -> Option<TrackedWindow> {
-        for _ in 0..WINDOW_RESOLVE_ATTEMPTS {
-            let windows = self
-                .windows
-                .lock()
-                .ok()
-                .map(|windows| windows.values().cloned().collect::<Vec<_>>())
-                .unwrap_or_default();
+    pub fn select_shared_source(&self) {
+        if let Ok(mut selected) = self.selected_window_ext_id.lock() {
+            *selected = None;
+        }
+        if let Ok(mut active) = self.active_geometry.lock() {
+            *active = None;
+        }
+        if let Ok(mut mode) = self.pointer_target_mode.lock() {
+            *mode = PointerTargetMode::SharedSource;
+        }
+    }
 
-            if let Some(window) = resolve_selected_window_bridge(&windows, width, height) {
-                if let Ok(mut selected) = self.selected_window_ext_id.lock() {
-                    *selected = Some(window.ext_id.clone());
-                }
-                if let Ok(mut active) = self.active_geometry.lock() {
-                    *active = Some(window.geometry);
-                }
-                log::info!(
-                    "Resolved selected portal window to watcher ext_id={} cosmic_id={:?} title={:?} app_id={:?} geom=({}, {}, {}x{})",
-                    window.ext_id,
-                    window.cosmic_id,
-                    window.title,
-                    window.app_id,
-                    window.geometry.x,
-                    window.geometry.y,
-                    window.geometry.width,
-                    window.geometry.height
-                );
-                return Some(window);
-            }
+    pub fn select_window(&self, ext_id: &str) -> bool {
+        let window = self
+            .windows
+            .lock()
+            .ok()
+            .and_then(|windows| windows.get(ext_id).cloned());
 
-            thread::sleep(Duration::from_millis(WINDOW_RESOLVE_INTERVAL_MS));
+        let Some(window) = window else {
+            return false;
+        };
+
+        if let Ok(mut selected) = self.selected_window_ext_id.lock() {
+            *selected = Some(ext_id.to_string());
+        }
+        if let Ok(mut mode) = self.pointer_target_mode.lock() {
+            *mode = PointerTargetMode::Window;
         }
 
-        log::warn!(
-            "Failed to resolve selected portal window to watcher window for size {}x{}",
-            width,
-            height
+        if let Ok(mut active) = self.active_geometry.lock() {
+            *active = window.has_geometry().then_some(window.geometry);
+        }
+
+        log::info!(
+            "Selected manual pointer target: ext_id={} cosmic_id={:?} title={:?} app_id={:?} geom=({}, {}, {}x{})",
+            window.ext_id,
+            window.cosmic_id,
+            window.title,
+            window.app_id,
+            window.geometry.x,
+            window.geometry.y,
+            window.geometry.width,
+            window.geometry.height
         );
-        None
+
+        true
+    }
+
+    pub fn selected_window(&self) -> Option<String> {
+        self.selected_window_ext_id
+            .lock()
+            .ok()
+            .and_then(|selected| selected.clone())
+    }
+
+    pub fn pointer_target_mode(&self) -> PointerTargetMode {
+        self.pointer_target_mode
+            .lock()
+            .map(|mode| *mode)
+            .unwrap_or(PointerTargetMode::AwaitingSelection)
+    }
+
+    pub fn current_windows(&self) -> Vec<TrackedWindow> {
+        let mut windows = self
+            .windows
+            .lock()
+            .ok()
+            .map(|windows| windows.values().cloned().collect::<Vec<_>>())
+            .unwrap_or_default();
+
+        windows.retain(|window| window.app_id != APPLET_APP_ID);
+        windows.sort_by_key(window_sort_key);
+        windows
     }
 }
 
-fn resolve_selected_window_bridge(
-    windows: &[TrackedWindow],
-    target_width: i32,
-    target_height: i32,
-) -> Option<TrackedWindow> {
-    let mut candidates = windows
-        .iter()
-        .filter(|window| {
-            window.geometry.width > 0
-                && window.geometry.height > 0
-                && (window.geometry.width - target_width).abs() <= WINDOW_MATCH_TOLERANCE_PX
-                && (window.geometry.height - target_height).abs() <= WINDOW_MATCH_TOLERANCE_PX
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-
-    if candidates.is_empty() {
-        return None;
-    }
-
-    candidates.sort_by_key(|window| window_match_score(window, target_width, target_height));
-    let best = candidates.first().cloned()?;
-    let best_score = window_match_score(&best, target_width, target_height);
-
-    if candidates
-        .iter()
-        .skip(1)
-        .any(|w| window_match_score(w, target_width, target_height) == best_score)
-    {
-        return None;
-    }
-
-    Some(best)
-}
-
-fn window_match_score(
-    window: &TrackedWindow,
-    target_width: i32,
-    target_height: i32,
-) -> (i32, i32, i32, i32) {
-    let applet_penalty = if window.app_id == "io.github.k33wee.dopple_render" {
-        1
-    } else {
-        0
-    };
-    let focus_penalty = if window.is_focused { 0 } else { 1 };
-    let width_error = (window.geometry.width - target_width).abs();
-    let height_error = (window.geometry.height - target_height).abs();
-    (applet_penalty, focus_penalty, width_error, height_error)
+fn window_sort_key(window: &TrackedWindow) -> (u8, u8, String, String, String) {
+    (
+        if window.is_focused { 0 } else { 1 },
+        if window.has_geometry() { 0 } else { 1 },
+        window.title.to_lowercase(),
+        window.app_id.to_lowercase(),
+        window.ext_id.clone(),
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{TrackedWindow, WindowGeometry, resolve_selected_window_bridge};
+    use super::{PointerTargetMode, TrackedWindow, WatcherData, WindowGeometry};
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
 
     fn tracked(
         ext_id: &str,
+        title: &str,
         app_id: &str,
+        x: i32,
+        y: i32,
         width: i32,
         height: i32,
         focused: bool,
@@ -151,11 +163,11 @@ mod tests {
         TrackedWindow {
             ext_id: ext_id.to_string(),
             cosmic_id: None,
-            title: String::new(),
+            title: title.to_string(),
             app_id: app_id.to_string(),
             geometry: WindowGeometry {
-                x: 0,
-                y: 0,
+                x,
+                y,
                 width,
                 height,
             },
@@ -163,32 +175,118 @@ mod tests {
         }
     }
 
-    #[test]
-    fn resolver_prefers_non_applet_focused_match() {
-        let windows = vec![
-            tracked("applet", "io.github.k33wee.dopple_render", 800, 600, true),
-            tracked("firefox", "firefox", 800, 600, true),
-        ];
+    fn watcher_with_windows(windows: Vec<TrackedWindow>) -> WatcherData {
+        let snapshot = windows
+            .into_iter()
+            .map(|window| (window.ext_id.clone(), window))
+            .collect::<HashMap<_, _>>();
 
-        let resolved = resolve_selected_window_bridge(&windows, 800, 600).expect("resolved");
-        assert_eq!(resolved.ext_id, "firefox");
+        WatcherData {
+            active_geometry: Arc::new(Mutex::new(None)),
+            screen_size: Arc::new(Mutex::new((2560, 1440))),
+            windows: Arc::new(Mutex::new(snapshot)),
+            selected_window_ext_id: Arc::new(Mutex::new(None)),
+            pointer_target_mode: Arc::new(Mutex::new(PointerTargetMode::AwaitingSelection)),
+        }
     }
 
     #[test]
-    fn resolver_returns_none_for_ambiguous_equal_candidates() {
-        let windows = vec![
-            tracked("w1", "firefox", 800, 600, false),
-            tracked("w2", "org.gnome.Nautilus", 800, 600, false),
-        ];
+    fn current_windows_filters_applet_and_sorts_focused_first() {
+        let watcher = watcher_with_windows(vec![
+            tracked(
+                "applet",
+                "Dopple Render",
+                "io.github.k33wee.dopple_render",
+                0,
+                0,
+                600,
+                400,
+                true,
+            ),
+            tracked(
+                "term",
+                "Terminal",
+                "org.wezfurlong.wezterm",
+                50,
+                60,
+                900,
+                700,
+                false,
+            ),
+            tracked("firefox", "Firefox", "firefox", 10, 20, 1200, 900, true),
+        ]);
 
-        assert!(resolve_selected_window_bridge(&windows, 800, 600).is_none());
+        let windows = watcher.current_windows();
+        assert_eq!(windows.len(), 2);
+        assert_eq!(windows[0].ext_id, "firefox");
+        assert_eq!(windows[1].ext_id, "term");
     }
 
     #[test]
-    fn resolver_accepts_small_size_tolerance() {
-        let windows = vec![tracked("w1", "firefox", 805, 594, true)];
+    fn select_window_updates_selected_id_and_active_geometry() {
+        let watcher = watcher_with_windows(vec![tracked(
+            "firefox", "Firefox", "firefox", 100, 200, 1280, 720, true,
+        )]);
 
-        let resolved = resolve_selected_window_bridge(&windows, 800, 600).expect("resolved");
-        assert_eq!(resolved.ext_id, "w1");
+        assert!(watcher.select_window("firefox"));
+        assert_eq!(watcher.selected_window().as_deref(), Some("firefox"));
+        assert_eq!(watcher.pointer_target_mode(), PointerTargetMode::Window);
+        assert_eq!(
+            *watcher
+                .active_geometry
+                .lock()
+                .expect("active geometry lock"),
+            Some(WindowGeometry {
+                x: 100,
+                y: 200,
+                width: 1280,
+                height: 720,
+            })
+        );
+    }
+
+    #[test]
+    fn clear_selected_window_resets_selection_and_geometry() {
+        let watcher = watcher_with_windows(vec![tracked(
+            "firefox", "Firefox", "firefox", 100, 200, 1280, 720, true,
+        )]);
+
+        assert!(watcher.select_window("firefox"));
+        watcher.clear_selected_window();
+
+        assert_eq!(watcher.selected_window(), None);
+        assert_eq!(
+            watcher.pointer_target_mode(),
+            PointerTargetMode::AwaitingSelection
+        );
+        assert_eq!(
+            *watcher
+                .active_geometry
+                .lock()
+                .expect("active geometry lock"),
+            None
+        );
+    }
+
+    #[test]
+    fn select_shared_source_sets_explicit_shared_source_mode() {
+        let watcher = watcher_with_windows(vec![tracked(
+            "firefox", "Firefox", "firefox", 100, 200, 1280, 720, true,
+        )]);
+
+        watcher.select_shared_source();
+
+        assert_eq!(watcher.selected_window(), None);
+        assert_eq!(
+            watcher.pointer_target_mode(),
+            PointerTargetMode::SharedSource
+        );
+        assert_eq!(
+            *watcher
+                .active_geometry
+                .lock()
+                .expect("active geometry lock"),
+            None
+        );
     }
 }

@@ -197,13 +197,13 @@ Important notes:
 - Safari does not expose Apple Pencil hardware double-tap button actions
 - iPadOS edge/system gestures cannot be fully disabled by a webpage
 
-### 5.3 Selected-window identity is not directly exposed by the portal here
+### 5.3 Portal-selected window identity is not directly exposed here
 
-For window screencast sessions, a desirable behavior would be:
+For window screencast sessions, a desirable future behavior would be:
 
-- allow remote cursor/input only while the originally selected window remains focused on the host
+- allow remote cursor/input only while the originally shared window remains focused on the host
 
-Investigation was performed to compare:
+Investigation compared:
 
 - the selected window identity returned by the screencast portal
 - the currently focused window identity returned by the COSMIC/Wayland toplevel watcher
@@ -221,21 +221,23 @@ Findings on this system:
 Implication:
 
 - there is currently no confirmed stable cross-system identifier that directly links
-  the portal-selected window to the watcher-observed focused window
+  the portal-selected window to a watcher-observed compositor window
 
-What is implemented instead:
+What is implemented now:
 
-- the app now resolves the selected shared window against the watcher inventory using
-  portal-reported size plus a small tolerance
-- once resolved, the chosen watcher window is pinned for coordinate mapping and later
-  focus changes to other windows no longer overwrite active mapping geometry
+- the applet popup exposes an explicit **Pointer target** selector
+- the user can choose:
+  - **Fullscreen / source** for display-level mapping
+  - a specific live window for window-targeted mapping
+- once selected, that target remains pinned for coordinate mapping until the user changes it
+  or the selected window disappears
 
 What remains unimplemented:
 
 - strict focus-gating or permission decisions based on a true portal-provided selected-window
   identity are still not implemented
-- the current bridge is still heuristic and can become ambiguous if multiple windows share
-  the same size characteristics
+- automatic proof that the portal-selected window and the pointer-target window are the same
+  compositor object is still not available from the portal metadata on this tested setup
 
 ## 6) Current testing posture
 

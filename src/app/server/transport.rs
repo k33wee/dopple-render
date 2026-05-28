@@ -10,8 +10,9 @@ pub fn start_axum_server(
     security_mode: ServerSecurityMode,
     tls_status: Option<TlsStatus>,
     shutdown_rx: std::sync::mpsc::Receiver<()>,
+    requested_port: u16,
 ) -> Result<(std::thread::JoinHandle<()>, u16), String> {
-    let listener = std::net::TcpListener::bind("0.0.0.0:0")
+    let listener = std::net::TcpListener::bind(("0.0.0.0", requested_port))
         .map_err(|e| format!("Failed to bind API listener: {}", e))?;
     listener
         .set_nonblocking(true)

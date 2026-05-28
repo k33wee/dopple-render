@@ -31,6 +31,7 @@ pub async fn request_screencast(
     security_mode: ServerSecurityMode,
     access_password: Option<String>,
     pointer_enabled: Arc<AtomicBool>,
+    requested_api_port: u16,
 ) -> MirrorResult {
     let proxy = Screencast::new()
         .await
@@ -126,14 +127,11 @@ pub async fn request_screencast(
 
             let watcher_data = spawn_watcher();
             watcher_data.clear_selected_window();
-            if selected.is_window {
-                let _ = watcher_data.resolve_and_track_selected_window(
-                    selected.width as i32,
-                    selected.height as i32,
-                );
-            }
             let active_geometry = watcher_data.active_geometry;
+            let pointer_target_mode = watcher_data.pointer_target_mode;
             let screen_size = watcher_data.screen_size;
+            let shared_source_pointer_target_available =
+                !selected.is_window || selected.stream_position.is_some();
 
             let app_state = AppState {
                 gst_port,
@@ -144,6 +142,7 @@ pub async fn request_screencast(
                 is_window: selected.is_window,
                 stream_position: selected.stream_position,
                 active_geometry,
+                pointer_target_mode,
                 screen_size,
                 scroll_remainder: std::sync::Arc::new(std::sync::Mutex::new((0.0, 0.0))),
                 zoom_remainder: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
@@ -168,6 +167,7 @@ pub async fn request_screencast(
                 security_mode,
                 tls_status.clone(),
                 api_shutdown_rx,
+                requested_api_port,
             )?;
 
             info.push_str(&format!(
@@ -195,6 +195,8 @@ pub async fn request_screencast(
                 tls_status,
                 new_restore_token,
                 Some(api_shutdown_tx),
+                selected.is_window,
+                shared_source_pointer_target_available,
             ))
         }
         Err(e) => Err(format!("Failed to open PipeWire remote: {}", e)),

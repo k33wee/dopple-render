@@ -1,5 +1,5 @@
 use super::state::WatcherState;
-use super::types::WatcherData;
+use super::types::{PointerTargetMode, WatcherData};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -14,11 +14,13 @@ pub fn spawn_watcher() -> WatcherData {
             let screen_size = Arc::new(Mutex::new((1920, 1080)));
             let windows = Arc::new(Mutex::new(HashMap::new()));
             let selected_window_ext_id = Arc::new(Mutex::new(None));
+            let pointer_target_mode = Arc::new(Mutex::new(PointerTargetMode::AwaitingSelection));
 
             let active_geometry_clone = active_geometry.clone();
             let screen_size_clone = screen_size.clone();
             let windows_clone = windows.clone();
             let selected_window_ext_id_clone = selected_window_ext_id.clone();
+            let pointer_target_mode_clone = pointer_target_mode.clone();
 
             thread::spawn(move || {
                 let conn = match Connection::connect_to_env() {
@@ -46,6 +48,7 @@ pub fn spawn_watcher() -> WatcherData {
                     screen_size: screen_size_clone,
                     windows_snapshot: windows_clone,
                     selected_window_ext_id: selected_window_ext_id_clone,
+                    pointer_target_mode: pointer_target_mode_clone,
                 };
 
                 loop {
@@ -61,6 +64,7 @@ pub fn spawn_watcher() -> WatcherData {
                 screen_size,
                 windows,
                 selected_window_ext_id,
+                pointer_target_mode,
             }
         })
         .clone()

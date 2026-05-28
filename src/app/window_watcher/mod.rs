@@ -6,4 +6,4 @@ mod state;
 mod types;
 
 pub use spawn::spawn_watcher;
-pub use types::WindowGeometry;
+pub use types::{PointerTargetMode, TrackedWindow, WindowGeometry};

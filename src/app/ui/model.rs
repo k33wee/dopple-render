@@ -1,6 +1,11 @@
 use crate::app::server::{ServerSecurityMode, TlsStatus};
+use crate::app::window_watcher::{TrackedWindow, spawn_watcher};
 use cosmic::iced::window::Id;
+use std::fmt;
 use std::sync::{Arc, atomic::AtomicBool};
+
+pub const DEFAULT_SHARE_PORT: u16 = 4242;
+const MAX_POINTER_TARGET_TITLE_CHARS: usize = 18;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InteractionTuningProfile {
@@ -43,6 +48,85 @@ impl InteractionTuningProfile {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PointerTargetId {
+    SharedSource,
+    Window(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PointerTargetOption {
+    pub id: PointerTargetId,
+    pub label: String,
+    pub detail: String,
+}
+
+impl PointerTargetOption {
+    pub fn shared_source(detail: String) -> Self {
+        Self {
+            id: PointerTargetId::SharedSource,
+            label: "Fullscreen / source".to_string(),
+            detail,
+        }
+    }
+}
+
+impl fmt::Display for PointerTargetOption {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.label)
+    }
+}
+
+fn display_text<'a>(value: &'a str, fallback: &'a str) -> &'a str {
+    if value.trim().is_empty() {
+        fallback
+    } else {
+        value
+    }
+}
+
+fn truncate_label(value: &str, max_chars: usize) -> String {
+    let trimmed = value.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+
+    let keep = max_chars.saturating_sub(1);
+    format!("{}…", trimmed.chars().take(keep).collect::<String>())
+}
+
+fn compact_app_label(app_id: &str) -> String {
+    let raw = display_text(app_id, "app");
+    raw.rsplit(['.', '-'])
+        .next()
+        .filter(|segment| !segment.is_empty())
+        .unwrap_or(raw)
+        .to_string()
+}
+
+fn window_target_label(window: &TrackedWindow) -> String {
+    truncate_label(
+        display_text(&window.title, display_text(&window.app_id, "Untitled")),
+        MAX_POINTER_TARGET_TITLE_CHARS,
+    )
+}
+
+fn window_target_detail(window: &TrackedWindow) -> String {
+    let focused_suffix = if window.is_focused {
+        " • Focused"
+    } else {
+        ""
+    };
+    format!(
+        "{} — {} • {}x{}{}",
+        display_text(&window.title, "Untitled"),
+        compact_app_label(&window.app_id),
+        window.geometry.width,
+        window.geometry.height,
+        focused_suffix,
+    )
+}
+
 #[derive(Default)]
 pub struct AppModel {
     pub(super) core: cosmic::Core,
@@ -68,11 +152,97 @@ pub struct AppModel {
     pub(super) session_info_expanded: bool,
     pub(super) require_password: bool,
     pub(super) password_input: String,
+    pub(super) share_port_input: String,
+    pub(super) pointer_target_options: Vec<PointerTargetOption>,
+    pub(super) pointer_target_selection: Option<PointerTargetId>,
+    pub(super) shared_source_pointer_target_available: bool,
+}
+
+impl AppModel {
+    pub(super) fn sanitize_share_port_input(value: &str) -> String {
+        value
+            .chars()
+            .filter(|ch| ch.is_ascii_digit())
+            .take(5)
+            .collect()
+    }
+
+    pub(super) fn requested_share_port(&self) -> Result<u16, String> {
+        let trimmed = self.share_port_input.trim();
+        if trimmed.is_empty() {
+            return Err("Share port is required.".to_string());
+        }
+
+        let port = trimmed
+            .parse::<u16>()
+            .map_err(|_| "Share port must be a number between 1 and 65535.".to_string())?;
+
+        if port == 0 {
+            return Err("Share port must be between 1 and 65535.".to_string());
+        }
+
+        Ok(port)
+    }
+
+    pub(super) fn refresh_pointer_target_options(&mut self) {
+        if self.sharing_port.is_none() {
+            self.pointer_target_options.clear();
+            self.pointer_target_selection = None;
+            return;
+        }
+
+        let watcher = spawn_watcher();
+        let mut options = Vec::new();
+        let shared_source_detail = if self.shared_source_pointer_target_available {
+            "Uses the shared source geometry for fullscreen or display-level mapping."
+        } else {
+            "Uses fullscreen-style desktop mapping when no shared-source geometry is available."
+        };
+        options.push(PointerTargetOption::shared_source(
+            shared_source_detail.to_string(),
+        ));
+
+        options.extend(
+            watcher
+                .current_windows()
+                .into_iter()
+                .map(|window| PointerTargetOption {
+                    id: PointerTargetId::Window(window.ext_id.clone()),
+                    label: window_target_label(&window),
+                    detail: window_target_detail(&window),
+                }),
+        );
+
+        self.pointer_target_options = options;
+
+        self.pointer_target_selection = match watcher.pointer_target_mode() {
+            crate::app::window_watcher::PointerTargetMode::SharedSource => {
+                Some(PointerTargetId::SharedSource)
+            }
+            crate::app::window_watcher::PointerTargetMode::Window => {
+                watcher.selected_window().map(PointerTargetId::Window)
+            }
+            crate::app::window_watcher::PointerTargetMode::AwaitingSelection => None,
+        };
+
+        if let Some(selected) = self.pointer_target_selection.as_ref()
+            && !self
+                .pointer_target_options
+                .iter()
+                .any(|option| &option.id == selected)
+        {
+            self.pointer_target_selection = None;
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::InteractionTuningProfile;
+    use super::{
+        AppModel, DEFAULT_SHARE_PORT, InteractionTuningProfile, PointerTargetOption,
+        window_target_detail, window_target_label,
+    };
+    use crate::app::window_watcher::{TrackedWindow, WindowGeometry};
 
     #[test]
     fn profile_labels_are_stable() {
@@ -120,5 +290,60 @@ mod tests {
         assert_ne!(p, b);
         assert_ne!(b, f);
         assert_ne!(p, f);
+    }
+
+    #[test]
+    fn shared_source_pointer_target_label_is_stable() {
+        assert_eq!(
+            PointerTargetOption::shared_source("detail".to_string()).to_string(),
+            "Fullscreen / source"
+        );
+    }
+
+    #[test]
+    fn share_port_input_sanitizes_to_digits_only() {
+        assert_eq!(AppModel::sanitize_share_port_input("42a80x"), "4280");
+        assert_eq!(AppModel::sanitize_share_port_input("1234567"), "12345");
+    }
+
+    #[test]
+    fn requested_share_port_validates_expected_range() {
+        let mut model = AppModel::default();
+        model.share_port_input = DEFAULT_SHARE_PORT.to_string();
+        assert_eq!(
+            model.requested_share_port().expect("default port"),
+            DEFAULT_SHARE_PORT
+        );
+
+        model.share_port_input = "0".to_string();
+        assert!(model.requested_share_port().is_err());
+
+        model.share_port_input = "70000".to_string();
+        assert!(model.requested_share_port().is_err());
+    }
+
+    #[test]
+    fn pointer_target_label_truncates_long_titles() {
+        let window = TrackedWindow {
+            ext_id: "firefox".to_string(),
+            cosmic_id: None,
+            title: "Bloodborne Is Literally Built Different - YouTube".to_string(),
+            app_id: "org.mozilla.firefox".to_string(),
+            geometry: WindowGeometry {
+                x: 0,
+                y: 0,
+                width: 1280,
+                height: 720,
+            },
+            is_focused: true,
+        };
+
+        let label = window_target_label(&window);
+        let detail = window_target_detail(&window);
+
+        assert!(!label.contains("1280x720"));
+        assert!(label.contains('…'));
+        assert!(detail.contains("1280x720"));
+        assert!(detail.contains("firefox"));
     }
 }

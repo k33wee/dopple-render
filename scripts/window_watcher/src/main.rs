@@ -25,35 +25,13 @@ struct WindowData {
     is_focused: bool,
 }
 
-#[derive(Debug, Clone)]
-struct PortalSelection {
-    pipewire_node_id: u32,
-    stream_id: Option<String>,
-    mapping_id: Option<String>,
-}
-
-impl PortalSelection {
-    fn reliable_mapping_id(&self) -> Option<&str> {
-        self.mapping_id.as_deref().filter(|id| !id.is_empty())
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SelectionMethod {
-    PortalMappingId,
-    ManualFallback,
-}
-
 struct AppState {
     windows: HashMap<wayland_client::backend::ObjectId, WindowData>,
     cosmic_to_ext: HashMap<wayland_client::backend::ObjectId, wayland_client::backend::ObjectId>,
     discovery_order: Vec<wayland_client::backend::ObjectId>,
     initial_toplevel_sync_complete: bool,
-    pending_direct_pick: bool,
     selected_window: Option<wayland_client::backend::ObjectId>,
     selection_done: bool,
-    selection_method: Option<SelectionMethod>,
-    portal_selection: Option<PortalSelection>,
     // Store the cosmic info manager to upgrade foreign handles to cosmic handles
     cosmic_info: Option<zcosmic_toplevel_info_v1::ZcosmicToplevelInfoV1>,
 }
@@ -68,85 +46,16 @@ fn display_text<'a>(value: &'a str, fallback: &'a str) -> &'a str {
 
 impl AppState {
     fn selection_label(&self) -> &'static str {
-        match self.selection_method {
-            Some(SelectionMethod::PortalMappingId) => "CONFIRMED SHARING TARGET",
-            Some(SelectionMethod::ManualFallback) => "MANUAL SHARING TARGET",
-            None => "SHARING TARGET",
-        }
+        "MANUAL SHARING TARGET"
     }
 
-    fn select_window(
-        &mut self,
-        selected: wayland_client::backend::ObjectId,
-        method: SelectionMethod,
-    ) {
+    fn select_window(&mut self, selected: wayland_client::backend::ObjectId) {
         self.selected_window = Some(selected);
         self.selection_done = true;
-        self.selection_method = Some(method);
-        self.pending_direct_pick = matches!(method, SelectionMethod::ManualFallback);
-    }
-
-    fn try_match_portal_selection(&mut self) {
-        if self.selection_done {
-            return;
-        }
-
-        let Some(portal_selection) = self.portal_selection.as_ref() else {
-            return;
-        };
-
-        let Some(mapping_id) = portal_selection.reliable_mapping_id().map(str::to_owned) else {
-            return;
-        };
-
-        let pipewire_node_id = portal_selection.pipewire_node_id;
-        let stream_id = portal_selection.stream_id.clone();
-
-        let matched_id = self.discovery_order.iter().find_map(|id| {
-            self.windows
-                .get(id)
-                .filter(|window| window.identifier == mapping_id)
-                .map(|_| id.clone())
-        });
-
-        if let Some(selected) = matched_id {
-            let (window_id, title, app_id, identifier) = self
-                .windows
-                .get(&selected)
-                .map(|window| {
-                    (
-                        window.window_id,
-                        display_text(&window.title, "<untitled>").to_string(),
-                        display_text(&window.app_id, "<unknown>").to_string(),
-                        display_text(&window.identifier, "<missing>").to_string(),
-                    )
-                })
-                .unwrap_or_else(|| {
-                    (
-                        selected.protocol_id(),
-                        "<untitled>".to_string(),
-                        "<unknown>".to_string(),
-                        "<missing>".to_string(),
-                    )
-                });
-
-            self.select_window(selected, SelectionMethod::PortalMappingId);
-
-            println!(
-                "Resolved shared window via portal mapping_id exact match: pipewire_node_id={} mapping_id='{}' stream_id={:?} wl_object_id={} identifier='{}' title='{}' app_id='{}'",
-                pipewire_node_id,
-                mapping_id,
-                stream_id,
-                window_id,
-                identifier,
-                title,
-                app_id
-            );
-        }
     }
 
     fn maybe_pick_window(&mut self) {
-        if !self.initial_toplevel_sync_complete || !self.pending_direct_pick || self.selection_done {
+        if !self.initial_toplevel_sync_complete || self.selection_done {
             return;
         }
 
@@ -161,8 +70,7 @@ impl AppState {
             return;
         }
 
-        println!("\nPortal did not expose a reliable mapping_id for the selected window.");
-        println!("Pick the shared window directly from compositor-visible metadata:");
+        println!("\nChoose the pointer-follow target from compositor-visible windows:");
 
         for (idx, id) in candidates.iter().enumerate() {
             if let Some(w) = self.windows.get(id) {
@@ -198,7 +106,7 @@ impl AppState {
             - 1;
 
         let selected = candidates[picked_index].clone();
-        self.select_window(selected.clone(), SelectionMethod::ManualFallback);
+        self.select_window(selected.clone());
 
         let selected_id = selected.protocol_id();
         let (selected_identifier, selected_title, selected_app_id) = self
@@ -315,7 +223,6 @@ impl Dispatch<ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1, ()> fo
                 window.identifier = identifier;
             }
             ext_foreign_toplevel_handle_v1::Event::Done => {
-                state.try_match_portal_selection();
                 state.maybe_pick_window();
             }
             ext_foreign_toplevel_handle_v1::Event::Closed => {
@@ -331,11 +238,7 @@ impl Dispatch<ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1, ()> fo
                     );
                     state.selected_window = None;
                     state.selection_done = false;
-                    state.selection_method = None;
-
-                    if state.pending_direct_pick {
-                        state.maybe_pick_window();
-                    }
+                    state.maybe_pick_window();
                 }
             }
             _ => {}
@@ -564,7 +467,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for AppState {
     }
 }
 
-async fn open_single_window_sharing_popup() -> Result<Option<PortalSelection>, Box<dyn std::error::Error>> {
+async fn open_single_window_sharing_popup() -> Result<(), Box<dyn std::error::Error>> {
     println!("Opening COSMIC screen-sharing popup (single window mode)...");
 
     let screencast = Screencast::new().await?;
@@ -574,7 +477,7 @@ async fn open_single_window_sharing_popup() -> Result<Option<PortalSelection>, B
         .select_sources(
             &session,
             SelectSourcesOptions::default()
-                .set_sources(SourceType::Window | SourceType::Window)
+                .set_sources(SourceType::Window)
                 .set_multiple(false)
                 .set_cursor_mode(CursorMode::Embedded)
                 .set_persist_mode(PersistMode::DoNot),
@@ -586,7 +489,7 @@ async fn open_single_window_sharing_popup() -> Result<Option<PortalSelection>, B
         Ok(streams) => streams,
         Err(err) => {
             eprintln!("Screen-sharing selection was cancelled or failed: {err}");
-            return Ok(None);
+            return Ok(());
         }
     };
 
@@ -603,53 +506,18 @@ async fn open_single_window_sharing_popup() -> Result<Option<PortalSelection>, B
         println!("Selected source type: {:?}", stream.source_type());
         println!("Selected stream node id: {}", stream.pipe_wire_node_id());
         println!("Selected stream id (session-local opaque portal id): {:?}", stream.id());
-        println!("Selected stream mapping_id: {:?}", stream.mapping_id());
-    }
-
-    let selection = selected_streams.first().map(|stream| PortalSelection {
-        pipewire_node_id: stream.pipe_wire_node_id(),
-        stream_id: stream.id().map(ToOwned::to_owned),
-        mapping_id: stream.mapping_id().map(ToOwned::to_owned),
-    });
-
-    if let Some(selection) = selection.as_ref() {
-        if let Some(mapping_id) = selection.reliable_mapping_id() {
-            println!(
-                "Portal exposed mapping_id='{}'; exact compositor window matching is available.",
-                mapping_id
-            );
-        } else {
-            println!(
-                "Portal did not expose a reliable mapping_id; automatic exact window resolution is unavailable."
-            );
-
-            if let Some(stream_id) = selection.stream_id.as_deref() {
-                println!(
-                    "Portal stream id='{}' is session-local and will not be used for exact compositor matching.",
-                    stream_id
-                );
-            }
-        }
+        println!("Selected stream mapping_id (diagnostic only, not used for matching): {:?}", stream.mapping_id());
     }
 
     println!("Single-window screen-sharing selection completed.");
-    Ok(selection)
+    Ok(())
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let portal_selection = match open_single_window_sharing_popup().await {
-        Ok(selection) => selection,
-        Err(err) => {
-            eprintln!("Failed to open screen-sharing popup: {err}");
-            None
-        }
-    };
-
-    let pending_direct_pick = portal_selection
-        .as_ref()
-        .map(|selection| selection.reliable_mapping_id().is_none())
-        .unwrap_or(false);
+    if let Err(err) = open_single_window_sharing_popup().await {
+        eprintln!("Failed to open screen-sharing popup: {err}");
+    }
 
     let conn = Connection::connect_to_env()?;
     let mut event_queue = conn.new_event_queue();
@@ -663,33 +531,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         cosmic_to_ext: HashMap::new(),
         discovery_order: Vec::new(),
         initial_toplevel_sync_complete: false,
-        pending_direct_pick,
         selected_window: None,
         selection_done: false,
-        selection_method: None,
-        portal_selection,
         cosmic_info: None,
     };
 
-    if let Some(mapping_id) = state
-        .portal_selection
-        .as_ref()
-        .and_then(PortalSelection::reliable_mapping_id)
-    {
-        println!(
-            "Waiting to resolve the selected shared window via portal mapping_id='{}'...",
-            mapping_id
-        );
-    } else if state.pending_direct_pick {
-        println!("Listening for compositor toplevels to resolve selected window Wayland ID...");
-    } else {
-        println!("Listening for selected window events in COSMIC...");
-    }
+    println!("Listening for compositor toplevels; you will choose the pointer-follow target from a window list.");
 
     event_queue.roundtrip(&mut state)?;
     event_queue.roundtrip(&mut state)?;
     state.initial_toplevel_sync_complete = true;
-    state.try_match_portal_selection();
     state.maybe_pick_window();
 
     loop {

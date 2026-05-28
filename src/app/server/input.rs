@@ -1,4 +1,5 @@
 use super::{AppState, InputEvent, InputPayload};
+use crate::app::window_watcher::PointerTargetMode;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -141,8 +142,14 @@ async fn process_input_event(state: &AppState, event: InputEvent) {
         state.height
     };
 
-    let (abs_x, abs_y) = if state.is_window {
-        let active_geom = *state.active_geometry.lock().unwrap();
+    let active_geom = *state.active_geometry.lock().unwrap();
+    let pointer_target_mode = state
+        .pointer_target_mode
+        .lock()
+        .map(|mode| *mode)
+        .unwrap_or(PointerTargetMode::AwaitingSelection);
+
+    let (abs_x, abs_y) = if pointer_target_mode == PointerTargetMode::Window {
         if let Some(geom) = active_geom {
             let target_x = geom.x as f64 + (event.x * geom.width as f64);
             let target_y = geom.y as f64 + (event.y * geom.height as f64);
@@ -150,11 +157,72 @@ async fn process_input_event(state: &AppState, event: InputEvent) {
             let x = (target_x / screen_w) * max_val;
             let y = (target_y / screen_h) * max_val;
             (x as i32, y as i32)
-        } else {
+        } else if state.is_window {
             let x = event.x * max_val;
             let y = event.y * max_val;
             (x as i32, y as i32)
+        } else {
+            let target_x = if let Some(pos) = state.stream_position {
+                pos.0 as f64 + (event.x * state.width)
+            } else {
+                event.x * state.width
+            };
+            let target_y = if let Some(pos) = state.stream_position {
+                pos.1 as f64 + (event.y * state.height)
+            } else {
+                event.y * state.height
+            };
+
+            let x = (target_x / screen_w) * max_val;
+            let y = (target_y / screen_h) * max_val;
+            (x as i32, y as i32)
         }
+    } else if pointer_target_mode == PointerTargetMode::SharedSource {
+        if let Some(pos) = state.stream_position {
+            let target_x = pos.0 as f64 + (event.x * state.width);
+            let target_y = pos.1 as f64 + (event.y * state.height);
+
+            let x = (target_x / screen_w) * max_val;
+            let y = (target_y / screen_h) * max_val;
+            (x as i32, y as i32)
+        } else if state.is_window {
+            let x = event.x * max_val;
+            let y = event.y * max_val;
+            (x as i32, y as i32)
+        } else {
+            let target_x = if let Some(pos) = state.stream_position {
+                pos.0 as f64 + (event.x * state.width)
+            } else {
+                event.x * state.width
+            };
+            let target_y = if let Some(pos) = state.stream_position {
+                pos.1 as f64 + (event.y * state.height)
+            } else {
+                event.y * state.height
+            };
+
+            let x = (target_x / screen_w) * max_val;
+            let y = (target_y / screen_h) * max_val;
+            (x as i32, y as i32)
+        }
+    } else if let Some(geom) = active_geom {
+        let target_x = geom.x as f64 + (event.x * geom.width as f64);
+        let target_y = geom.y as f64 + (event.y * geom.height as f64);
+
+        let x = (target_x / screen_w) * max_val;
+        let y = (target_y / screen_h) * max_val;
+        (x as i32, y as i32)
+    } else if let Some(pos) = state.stream_position {
+        let target_x = pos.0 as f64 + (event.x * state.width);
+        let target_y = pos.1 as f64 + (event.y * state.height);
+
+        let x = (target_x / screen_w) * max_val;
+        let y = (target_y / screen_h) * max_val;
+        (x as i32, y as i32)
+    } else if state.is_window {
+        let x = event.x * max_val;
+        let y = event.y * max_val;
+        (x as i32, y as i32)
     } else {
         // Full screen / Monitor
         let target_x = if let Some(pos) = state.stream_position {
