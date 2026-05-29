@@ -1,7 +1,10 @@
 mod metadata;
 mod runtime;
 
-pub use runtime::{GstRuntime, GstStreamState};
+pub use runtime::{
+    GstRuntime, GstStreamState, MAX_JPEG_QUALITY, MAX_STREAM_FPS, MIN_JPEG_QUALITY, MIN_STREAM_FPS,
+    StreamSettings,
+};
 
 use ashpd::desktop::PersistMode;
 use ashpd::desktop::screencast::{
@@ -11,7 +14,6 @@ use ashpd::desktop::screencast::{
 use std::net::TcpListener;
 use std::os::fd::IntoRawFd;
 use std::sync::{Arc, atomic::AtomicBool};
-use std::time::{Duration, Instant};
 
 use crate::app::MirrorResult;
 use crate::app::server::{
@@ -23,15 +25,13 @@ use crate::app::window_watcher::spawn_watcher;
 use metadata::extract_selected_stream;
 use runtime::{create_mouse_uinput_device, create_pen_uinput_device};
 
-const GST_READY_TIMEOUT: Duration = Duration::from_secs(10);
-const GST_READY_POLL_INTERVAL: Duration = Duration::from_millis(200);
-
 pub async fn request_screencast(
     restore_token: Option<String>,
     security_mode: ServerSecurityMode,
     access_password: Option<String>,
     pointer_enabled: Arc<AtomicBool>,
     requested_api_port: u16,
+    stream_settings: StreamSettings,
 ) -> MirrorResult {
     let proxy = Screencast::new()
         .await
@@ -120,8 +120,7 @@ pub async fn request_screencast(
             let gst_port = listener.local_addr().unwrap().port();
             drop(listener);
 
-            let gst_runtime = GstRuntime::new(fd, selected.node_id, gst_port)?;
-            wait_for_gstreamer_ready(&gst_runtime)?;
+            let gst_runtime = GstRuntime::new(fd, selected.node_id, gst_port, stream_settings)?;
             let mouse_uinput_dev = create_mouse_uinput_device();
             let pen_uinput_dev = create_pen_uinput_device();
 
@@ -191,6 +190,7 @@ pub async fn request_screencast(
                 Some(api_port),
                 Some(api_port),
                 gst_runtime.pid(),
+                Some(gst_runtime.clone()),
                 security_mode,
                 tls_status,
                 new_restore_token,
@@ -200,28 +200,5 @@ pub async fn request_screencast(
             ))
         }
         Err(e) => Err(format!("Failed to open PipeWire remote: {}", e)),
-    }
-}
-
-fn wait_for_gstreamer_ready(gst: &GstRuntime) -> Result<(), String> {
-    let gst_port = gst
-        .port()
-        .ok_or_else(|| "Missing gst runtime port".to_string())?;
-    let start = Instant::now();
-    loop {
-        if std::net::TcpStream::connect(("127.0.0.1", gst_port)).is_ok() {
-            return Ok(());
-        }
-
-        if start.elapsed() >= GST_READY_TIMEOUT {
-            let stderr_summary = gst.stderr_summary();
-
-            return Err(format!(
-                "GStreamer stream did not become ready on port {} within {:?}. gst stderr: {}",
-                gst_port, GST_READY_TIMEOUT, stderr_summary
-            ));
-        }
-
-        std::thread::sleep(GST_READY_POLL_INTERVAL);
     }
 }

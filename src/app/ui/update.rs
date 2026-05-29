@@ -83,6 +83,35 @@ pub(super) fn handle_message(
             model.error = None;
             Task::none()
         }
+        Message::StreamFpsInputChanged(value) => {
+            model.stream_fps_input = AppModel::sanitize_stream_fps_input(&value);
+            model.error = None;
+            Task::none()
+        }
+        Message::StreamQualityInputChanged(value) => {
+            model.stream_quality_input = AppModel::sanitize_stream_quality_input(&value);
+            model.error = None;
+            Task::none()
+        }
+        Message::ApplyStreamSettings => apply_stream_settings(model),
+        Message::StreamSettingsApplied(Ok((settings, pid))) => {
+            model.stream_settings = settings;
+            model.sharing_pid = Some(pid);
+            model.applying_stream_settings = false;
+            model.sync_stream_settings_inputs();
+            model.error = None;
+            model.status = Some(format!(
+                "Updated stream settings to {}.",
+                settings.summary()
+            ));
+            Task::none()
+        }
+        Message::StreamSettingsApplied(Err(err)) => {
+            model.applying_stream_settings = false;
+            model.error = Some(err);
+            model.status = Some("Stream settings update failed.".to_string());
+            Task::none()
+        }
         Message::Surface(cosmic::surface::Action::DestroyPopup(id)) => destroy_popup(model, id),
         Message::Surface(a) => {
             cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(a)))
@@ -92,6 +121,7 @@ pub(super) fn handle_message(
             port,
             api_port,
             pid,
+            gst_runtime,
             security_mode,
             tls_status,
             token,
@@ -114,11 +144,14 @@ pub(super) fn handle_message(
             model.sharing_port = port;
             model.api_port = api_port;
             model.sharing_pid = pid;
+            model.gst_runtime = gst_runtime;
             model.session_details = Some(info);
             model.viewer_url_expanded = false;
             model.session_info_expanded = false;
             model.server_security_mode = security_mode;
             model.tls_status = tls_status;
+            model.applying_stream_settings = false;
+            model.sync_stream_settings_inputs();
             model.shared_source_pointer_target_available = shared_source_pointer_target_available;
             if let Some(shared) = &model.pointer_enabled_shared {
                 shared.store(model.pointer_enabled, Ordering::Relaxed);
@@ -144,8 +177,11 @@ pub(super) fn handle_message(
             model.tls_status = None;
             model.pointer_enabled = true;
             model.pointer_enabled_shared = None;
+            model.gst_runtime = None;
             model.viewer_url_expanded = false;
             model.session_info_expanded = false;
+            model.applying_stream_settings = false;
+            model.sync_stream_settings_inputs();
             model.pointer_target_options.clear();
             model.pointer_target_selection = None;
             model.shared_source_pointer_target_available = false;
@@ -200,6 +236,7 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.pointer_enabled_shared = Some(pointer_enabled.clone());
     let token = model.restore_token.clone();
     let security_mode = model.server_security_mode;
+    let stream_settings = model.stream_settings;
     let password = if password_supported && model.require_password {
         let trimmed = model.password_input.trim().to_string();
         if trimmed.is_empty() {
@@ -218,6 +255,7 @@ fn start_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
                 password,
                 pointer_enabled,
                 requested_port,
+                stream_settings,
             )
             .await,
         ))
@@ -263,8 +301,11 @@ fn stop_mirror(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
     model.tls_status = None;
     model.pointer_enabled = true;
     model.pointer_enabled_shared = None;
+    model.gst_runtime = None;
     model.viewer_url_expanded = false;
     model.session_info_expanded = false;
+    model.applying_stream_settings = false;
+    model.sync_stream_settings_inputs();
     model.pointer_target_options.clear();
     model.pointer_target_selection = None;
     model.shared_source_pointer_target_available = false;
@@ -315,4 +356,52 @@ fn select_pointer_target(
 
     model.refresh_pointer_target_options();
     Task::none()
+}
+
+fn apply_stream_settings(model: &mut AppModel) -> Task<cosmic::Action<Message>> {
+    if model.sharing_port.is_none() {
+        model.error =
+            Some("Mirroring is not active, so stream settings cannot be changed.".to_string());
+        model.status = Some("Start mirroring before changing stream settings.".to_string());
+        return Task::none();
+    }
+
+    let requested_settings = match model.requested_stream_settings_from_inputs() {
+        Ok(settings) => settings,
+        Err(err) => {
+            model.error = Some(err.clone());
+            model.status = Some("Set valid stream settings before applying them.".to_string());
+            return Task::none();
+        }
+    };
+
+    if requested_settings == model.stream_settings {
+        model.error = None;
+        model.status = Some(format!(
+            "Stream settings are already set to {}.",
+            requested_settings.summary()
+        ));
+        return Task::none();
+    }
+
+    let Some(runtime) = model.gst_runtime.clone() else {
+        model.error = Some("Live stream runtime is unavailable for reconfiguration.".to_string());
+        model.status = Some("Could not update stream settings right now.".to_string());
+        return Task::none();
+    };
+
+    model.applying_stream_settings = true;
+    model.error = None;
+    model.status = Some(format!(
+        "Applying stream settings: {}.",
+        requested_settings.summary()
+    ));
+
+    cosmic::task::future(async move {
+        cosmic::action::app(Message::StreamSettingsApplied(
+            runtime
+                .apply_settings(requested_settings)
+                .map(|pid| (requested_settings, pid)),
+        ))
+    })
 }

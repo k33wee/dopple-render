@@ -39,12 +39,6 @@
 - [x] **Profile Presets** (Precision/Balanced/Fast)
 - [x] **Browser-Interference Mitigation** (selection/contextmenu/drag suppression where possible)
 
-## 5) Reliability and Session Behavior
-
-- [ ] **10-Minute Continuous Stability Test**
-- [ ] **Reconnect Stability** (close/reopen Safari tab)
-- [ ] **Profile Comparison Pass** (Precision vs Balanced vs Fast on same tasks)
-
 ---
 
 ## Removed from scope (not realistic for this environment)
