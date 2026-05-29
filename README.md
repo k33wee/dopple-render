@@ -126,6 +126,37 @@ cargo build --release
 cargo run
 ```
 
+## Build/Install with just
+
+This project includes a `just` workflow for applet packaging-style install/uninstall.
+
+### Dependencies
+
+- `just`
+- Build dependencies for libcosmic + media stack (see dependency section above)
+
+### Commands
+
+```bash
+# build release binary
+just build
+
+# install applet files (default prefix: /usr)
+sudo just install
+
+# uninstall installed applet files
+sudo just uninstall
+```
+
+### Custom prefix
+
+Use a custom install root (useful for packaging):
+
+```bash
+sudo just prefix=/app install
+sudo just prefix=/app uninstall
+```
+
 ### 3) Use
 
 1. Click the Dopple Render panel icon.
@@ -244,34 +275,3 @@ Fast:
 - Ensure Wayland + portal access is available.
 - Ensure firewall allows dynamic stream/control ports.
 - If scroll doesn’t work, verify uinput permissions and kernel input support.
-
-## Build/Install with just
-
-This project includes a `just` workflow for applet packaging-style install/uninstall.
-
-### Dependencies
-
-- `just`
-- Build dependencies for libcosmic + media stack (see dependency section above)
-
-### Commands
-
-```bash
-# build release binary
-just build
-
-# install applet files (default prefix: /usr)
-sudo just install
-
-# uninstall installed applet files
-sudo just uninstall
-```
-
-### Custom prefix
-
-Use a custom install root (useful for packaging):
-
-```bash
-sudo just prefix=/app install
-sudo just prefix=/app uninstall
-```
