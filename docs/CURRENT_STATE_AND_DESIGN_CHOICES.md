@@ -58,23 +58,14 @@ Primary target workflow:
 - two-finger pan/scroll
 - two-finger pinch-to-zoom with intentional mode locking
 
-### 2.4 Form and browser control support
-
-- checkboxes
-- radio buttons
-- select dropdowns
-- sliders/range inputs
-- date/time inputs
-- file input activation
-
-### 2.5 Interaction tuning
+### 2.4 Interaction tuning
 
 - profile presets: Precision, Balanced, Fast
 - query-parameter gesture tuning
 - automatic QR/URL regeneration when profile changes
 - pinch sensitivity and activation threshold tuning
 
-### 2.6 Apple Pencil host-side injection
+### 2.5 Apple Pencil host-side injection
 
 Current implementation uses two virtual uinput devices:
 
@@ -285,9 +276,3 @@ Current dedicated docs:
 ### Window and screen geometry tracking
 
 - `src/app/window_watcher/`
-
-## 8) Recommended next priorities
-
-1. Tune pinch sensitivity on real iPad hardware across the Precision/Balanced/Fast profiles
-2. Add a proper pressure-validation test case against a host app/tool that visibly uses pressure
-3. Document any required COSMIC tablet mapping setup more prominently in user docs if more machines need it

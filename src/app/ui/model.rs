@@ -1,3 +1,6 @@
+use crate::app::screencast::{
+    GstRuntime, MAX_JPEG_QUALITY, MAX_STREAM_FPS, MIN_JPEG_QUALITY, MIN_STREAM_FPS, StreamSettings,
+};
 use crate::app::server::{ServerSecurityMode, TlsStatus};
 use crate::app::window_watcher::{TrackedWindow, spawn_watcher};
 use cosmic::iced::window::Id;
@@ -6,6 +9,7 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 pub const DEFAULT_SHARE_PORT: u16 = 4242;
 const MAX_POINTER_TARGET_TITLE_CHARS: usize = 18;
+const MAX_STREAM_SETTING_INPUT_CHARS: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InteractionTuningProfile {
@@ -127,7 +131,6 @@ fn window_target_detail(window: &TrackedWindow) -> String {
     )
 }
 
-#[derive(Default)]
 pub struct AppModel {
     pub(super) core: cosmic::Core,
     pub(super) popup: Option<Id>,
@@ -153,18 +156,75 @@ pub struct AppModel {
     pub(super) require_password: bool,
     pub(super) password_input: String,
     pub(super) share_port_input: String,
+    pub(super) gst_runtime: Option<GstRuntime>,
+    pub(super) stream_settings: StreamSettings,
+    pub(super) stream_fps_input: String,
+    pub(super) stream_quality_input: String,
+    pub(super) applying_stream_settings: bool,
     pub(super) pointer_target_options: Vec<PointerTargetOption>,
     pub(super) pointer_target_selection: Option<PointerTargetId>,
     pub(super) shared_source_pointer_target_available: bool,
 }
 
+impl Default for AppModel {
+    fn default() -> Self {
+        let stream_settings = StreamSettings::default();
+        Self {
+            core: Default::default(),
+            popup: None,
+            capturing: false,
+            error: None,
+            status: None,
+            sharing_pid: None,
+            sharing_port: None,
+            api_port: None,
+            restore_token: None,
+            share_url: None,
+            qr_data: None,
+            session_details: None,
+            axum_shutdown_tx: None,
+            axum_thread: None,
+            tuning_profile: InteractionTuningProfile::Balanced,
+            server_security_mode: ServerSecurityMode::InsecureHttp,
+            tls_status: None,
+            pointer_enabled: true,
+            pointer_enabled_shared: None,
+            viewer_url_expanded: false,
+            session_info_expanded: false,
+            require_password: false,
+            password_input: String::new(),
+            share_port_input: DEFAULT_SHARE_PORT.to_string(),
+            gst_runtime: None,
+            stream_settings,
+            stream_fps_input: stream_settings.max_fps.to_string(),
+            stream_quality_input: stream_settings.jpeg_quality.to_string(),
+            applying_stream_settings: false,
+            pointer_target_options: Vec::new(),
+            pointer_target_selection: None,
+            shared_source_pointer_target_available: false,
+        }
+    }
+}
+
 impl AppModel {
-    pub(super) fn sanitize_share_port_input(value: &str) -> String {
+    fn sanitize_numeric_input(value: &str, max_chars: usize) -> String {
         value
             .chars()
             .filter(|ch| ch.is_ascii_digit())
-            .take(5)
+            .take(max_chars)
             .collect()
+    }
+
+    pub(super) fn sanitize_share_port_input(value: &str) -> String {
+        Self::sanitize_numeric_input(value, 5)
+    }
+
+    pub(super) fn sanitize_stream_fps_input(value: &str) -> String {
+        Self::sanitize_numeric_input(value, MAX_STREAM_SETTING_INPUT_CHARS)
+    }
+
+    pub(super) fn sanitize_stream_quality_input(value: &str) -> String {
+        Self::sanitize_numeric_input(value, MAX_STREAM_SETTING_INPUT_CHARS)
     }
 
     pub(super) fn requested_share_port(&self) -> Result<u16, String> {
@@ -182,6 +242,52 @@ impl AppModel {
         }
 
         Ok(port)
+    }
+
+    pub(super) fn requested_stream_settings_from_inputs(&self) -> Result<StreamSettings, String> {
+        let fps_text = self.stream_fps_input.trim();
+        if fps_text.is_empty() {
+            return Err(format!(
+                "FPS is required and must be between {} and {}.",
+                MIN_STREAM_FPS, MAX_STREAM_FPS
+            ));
+        }
+
+        let fps = fps_text.parse::<u16>().map_err(|_| {
+            format!(
+                "FPS must be a number between {} and {}.",
+                MIN_STREAM_FPS, MAX_STREAM_FPS
+            )
+        })?;
+
+        let quality_text = self.stream_quality_input.trim();
+        if quality_text.is_empty() {
+            return Err(format!(
+                "JPEG quality is required and must be between {} and {}.",
+                MIN_JPEG_QUALITY, MAX_JPEG_QUALITY
+            ));
+        }
+
+        let quality = quality_text.parse::<u16>().map_err(|_| {
+            format!(
+                "JPEG quality must be a number between {} and {}.",
+                MIN_JPEG_QUALITY, MAX_JPEG_QUALITY
+            )
+        })?;
+
+        if !((MIN_JPEG_QUALITY as u16)..=(MAX_JPEG_QUALITY as u16)).contains(&quality) {
+            return Err(format!(
+                "JPEG quality must be between {} and {}.",
+                MIN_JPEG_QUALITY, MAX_JPEG_QUALITY
+            ));
+        }
+
+        StreamSettings::new(fps, quality as u8)
+    }
+
+    pub(super) fn sync_stream_settings_inputs(&mut self) {
+        self.stream_fps_input = self.stream_settings.max_fps.to_string();
+        self.stream_quality_input = self.stream_settings.jpeg_quality.to_string();
     }
 
     pub(super) fn refresh_pointer_target_options(&mut self) {
@@ -241,6 +347,9 @@ mod tests {
     use super::{
         AppModel, DEFAULT_SHARE_PORT, InteractionTuningProfile, PointerTargetOption,
         window_target_detail, window_target_label,
+    };
+    use crate::app::screencast::{
+        DEFAULT_JPEG_QUALITY, DEFAULT_STREAM_FPS, MAX_JPEG_QUALITY, MAX_STREAM_FPS, StreamSettings,
     };
     use crate::app::window_watcher::{TrackedWindow, WindowGeometry};
 
@@ -307,6 +416,13 @@ mod tests {
     }
 
     #[test]
+    fn stream_setting_inputs_sanitize_to_digits_only() {
+        assert_eq!(AppModel::sanitize_stream_fps_input("6o0fps"), "60");
+        assert_eq!(AppModel::sanitize_stream_quality_input("9!5%"), "95");
+        assert_eq!(AppModel::sanitize_stream_quality_input("12345"), "123");
+    }
+
+    #[test]
     fn requested_share_port_validates_expected_range() {
         let mut model = AppModel::default();
         model.share_port_input = DEFAULT_SHARE_PORT.to_string();
@@ -320,6 +436,32 @@ mod tests {
 
         model.share_port_input = "70000".to_string();
         assert!(model.requested_share_port().is_err());
+    }
+
+    #[test]
+    fn requested_stream_settings_validate_expected_ranges() {
+        let mut model = AppModel::default();
+        model.stream_fps_input = DEFAULT_STREAM_FPS.to_string();
+        model.stream_quality_input = DEFAULT_JPEG_QUALITY.to_string();
+        assert_eq!(
+            model
+                .requested_stream_settings_from_inputs()
+                .expect("default stream settings"),
+            StreamSettings::default()
+        );
+
+        model.stream_fps_input = "0".to_string();
+        assert!(model.requested_stream_settings_from_inputs().is_err());
+
+        model.stream_fps_input = (MAX_STREAM_FPS + 1).to_string();
+        assert!(model.requested_stream_settings_from_inputs().is_err());
+
+        model.stream_fps_input = DEFAULT_STREAM_FPS.to_string();
+        model.stream_quality_input = "0".to_string();
+        assert!(model.requested_stream_settings_from_inputs().is_err());
+
+        model.stream_quality_input = (MAX_JPEG_QUALITY as u16 + 1).to_string();
+        assert!(model.requested_stream_settings_from_inputs().is_err());
     }
 
     #[test]

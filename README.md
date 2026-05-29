@@ -238,39 +238,6 @@ Fast:
 - `pinch_activation_px=14`
 - `touch_pan_mode=two_finger`
 
-## Refactored Rust module layout
-
-The codebase is organized into focused modules with small files:
-
-- `viewer.html`: minimal HTML shell for the remote viewer.
-- `viewer/`
-  - `styles.css`: viewer styling
-  - `main.js`: viewer bootstrap and stream connection
-  - `config.js`: URL/query tuning parsing
-  - `dom.js`: DOM lookup and status helpers
-  - `geometry.js`: viewport-to-stream coordinate mapping helpers
-  - `input-api.js`: `/input` transport helpers for motion/button/scroll/zoom
-  - `cursor.js`: visual cursor rendering and updates
-  - `interactions/controller.js`: pointer, touch, drag, pan, and pinch gesture orchestration
-
-- `src/app/ui/`
-  - `application.rs`: app trait glue and panel/popup orchestration
-  - `update.rs`: message/update state transitions
-  - `popup.rs`: popup UI composition
-  - `share.rs`: URL/QR share artifact generation
-  - `model.rs`: app state and interaction profile definitions
-
-- `src/app/window_watcher/`
-  - `state.rs`: watcher state structures
-  - `dispatch_toplevel.rs`: toplevel protocol dispatch handlers
-  - `dispatch_output.rs`: output and xdg-output dispatch handlers
-  - `dispatch_registry.rs`: registry/global binding dispatch
-  - `spawn.rs`: watcher thread/event-loop bootstrap
-  - `types.rs`: public geometry/watcher output structs
-
-- `src/app/server/`
-  - input handling, state, transport, viewer routes, and static viewer asset serving.
-
 ## Troubleshooting
 
 - Ensure `gst-launch-1.0` is in PATH.
@@ -302,21 +269,9 @@ sudo just uninstall
 
 ### Custom prefix
 
-Use a custom install root (useful for packaging/Flatpak staging):
+Use a custom install root (useful for packaging):
 
 ```bash
 sudo just prefix=/app install
 sudo just prefix=/app uninstall
 ```
-
-Installed artifacts include:
-
-- binary wrapper name: `cosmic-applet-dopple-render`
-- launcher script: `cosmic-applet-dopple-render.sh`
-- desktop file: `io.github.k33wee.dopple_render.desktop`
-- metainfo: `io.github.k33wee.dopple_render.metainfo.xml`
-- icon: `io.github.k33wee.dopple_render(.svg, -symbolic.svg)`
-
-## License
-
-Project license information goes here.

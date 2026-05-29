@@ -2,6 +2,7 @@ use super::model::{AppModel, DEFAULT_SHARE_PORT, InteractionTuningProfile};
 use super::popup::popup_content;
 use super::update::handle_message;
 use crate::app::Message;
+use crate::app::screencast::StreamSettings;
 use crate::app::server::ServerSecurityMode;
 use cosmic::iced::window::Id;
 use cosmic::iced::{Length, Rectangle, Subscription};
@@ -39,6 +40,7 @@ impl cosmic::Application for AppModel {
         core: cosmic::Core,
         _flags: Self::Flags,
     ) -> (Self, Task<cosmic::Action<Self::Message>>) {
+        let stream_settings = StreamSettings::default();
         (
             Self {
                 core,
@@ -65,6 +67,11 @@ impl cosmic::Application for AppModel {
                 require_password: false,
                 password_input: String::new(),
                 share_port_input: DEFAULT_SHARE_PORT.to_string(),
+                gst_runtime: None,
+                stream_settings,
+                stream_fps_input: stream_settings.max_fps.to_string(),
+                stream_quality_input: stream_settings.jpeg_quality.to_string(),
+                applying_stream_settings: false,
                 pointer_target_options: Vec::new(),
                 pointer_target_selection: None,
                 shared_source_pointer_target_available: false,

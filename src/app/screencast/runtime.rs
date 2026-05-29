@@ -9,26 +9,77 @@ use std::time::Duration;
 
 const PIPEWIRE_MAX_BUFFERS: &str = "8";
 const PIPEWIRE_KEEPALIVE_MS: &str = "1000";
-const STREAM_MAX_FPS: &str = "60";
-const JPEG_QUALITY: &str = "50";
 const VIDEOCONVERT_THREADS: &str = "2";
+const GST_READY_TIMEOUT: Duration = Duration::from_secs(10);
+const GST_READY_POLL_INTERVAL: Duration = Duration::from_millis(200);
+
+pub const MIN_STREAM_FPS: u16 = 1;
+pub const MAX_STREAM_FPS: u16 = 60;
+pub const MIN_JPEG_QUALITY: u8 = 1;
+pub const MAX_JPEG_QUALITY: u8 = 100;
+pub const DEFAULT_STREAM_FPS: u16 = MAX_STREAM_FPS;
+pub const DEFAULT_JPEG_QUALITY: u8 = 50;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StreamSettings {
+    pub max_fps: u16,
+    pub jpeg_quality: u8,
+}
+
+impl Default for StreamSettings {
+    fn default() -> Self {
+        Self {
+            max_fps: DEFAULT_STREAM_FPS,
+            jpeg_quality: DEFAULT_JPEG_QUALITY,
+        }
+    }
+}
+
+impl StreamSettings {
+    pub fn new(max_fps: u16, jpeg_quality: u8) -> Result<Self, String> {
+        if !(MIN_STREAM_FPS..=MAX_STREAM_FPS).contains(&max_fps) {
+            return Err(format!(
+                "FPS must be between {} and {}.",
+                MIN_STREAM_FPS, MAX_STREAM_FPS
+            ));
+        }
+
+        if !(MIN_JPEG_QUALITY..=MAX_JPEG_QUALITY).contains(&jpeg_quality) {
+            return Err(format!(
+                "JPEG quality must be between {} and {}.",
+                MIN_JPEG_QUALITY, MAX_JPEG_QUALITY
+            ));
+        }
+
+        Ok(Self {
+            max_fps,
+            jpeg_quality,
+        })
+    }
+
+    pub fn summary(self) -> String {
+        format!("{} FPS, JPEG quality {}", self.max_fps, self.jpeg_quality)
+    }
+}
 
 pub struct GstreamerProcess {
     pub pid: u32,
     pub stderr_lines: Arc<Mutex<Vec<String>>>,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct GstRuntime {
     inner: Arc<Mutex<GstRuntimeState>>,
 }
 
+#[derive(Debug)]
 struct GstRuntimeState {
     fd: i32,
     node_id: u32,
     gst_port: u16,
     pid: u32,
     stderr_lines: Arc<Mutex<Vec<String>>>,
+    settings: StreamSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,8 +90,13 @@ pub enum GstStreamState {
 }
 
 impl GstRuntime {
-    pub fn new(fd: i32, node_id: u32, gst_port: u16) -> Result<Self, String> {
-        let process = spawn_gstreamer(fd, node_id, gst_port)?;
+    pub fn new(
+        fd: i32,
+        node_id: u32,
+        gst_port: u16,
+        settings: StreamSettings,
+    ) -> Result<Self, String> {
+        let process = spawn_gstreamer_checked(fd, node_id, gst_port, settings)?;
         Ok(Self {
             inner: Arc::new(Mutex::new(GstRuntimeState {
                 fd,
@@ -48,16 +104,13 @@ impl GstRuntime {
                 gst_port,
                 pid: process.pid,
                 stderr_lines: process.stderr_lines,
+                settings,
             })),
         })
     }
 
     pub fn pid(&self) -> Option<u32> {
         self.inner.lock().ok().map(|s| s.pid)
-    }
-
-    pub fn port(&self) -> Option<u16> {
-        self.inner.lock().ok().map(|s| s.gst_port)
     }
 
     pub fn stream_state(&self) -> GstStreamState {
@@ -87,6 +140,78 @@ impl GstRuntime {
             "In-place gst restart is disabled (fd={}, node_id={}, port={}) because reusing a stale PipeWire remote fd can fail to PAUSE; request a fresh screencast session instead",
             state.fd, state.node_id, state.gst_port
         ))
+    }
+
+    pub fn apply_settings(&self, settings: StreamSettings) -> Result<u32, String> {
+        let (fd, node_id, gst_port, current_pid, current_settings) = self
+            .inner
+            .lock()
+            .map_err(|_| "Failed to lock GstRuntime state for reconfiguration".to_string())
+            .map(|state| {
+                (
+                    state.fd,
+                    state.node_id,
+                    state.gst_port,
+                    state.pid,
+                    state.settings,
+                )
+            })?;
+
+        if current_pid == 0 || fd < 0 {
+            return Err(
+                "Cannot update stream settings because mirroring is no longer active.".to_string(),
+            );
+        }
+
+        if current_settings == settings {
+            return Ok(current_pid);
+        }
+
+        terminate_gstreamer_process(current_pid);
+        thread::sleep(Duration::from_millis(150));
+
+        match spawn_gstreamer_checked(fd, node_id, gst_port, settings) {
+            Ok(process) => {
+                let pid = process.pid;
+                if let Ok(mut state) = self.inner.lock() {
+                    state.pid = pid;
+                    state.stderr_lines = process.stderr_lines;
+                    state.settings = settings;
+                }
+                Ok(pid)
+            }
+            Err(apply_err) => {
+                log::error!(
+                    "Failed to apply new stream settings ({}); attempting to restore previous settings ({})",
+                    apply_err,
+                    current_settings.summary()
+                );
+
+                match spawn_gstreamer_checked(fd, node_id, gst_port, current_settings) {
+                    Ok(process) => {
+                        if let Ok(mut state) = self.inner.lock() {
+                            state.pid = process.pid;
+                            state.stderr_lines = process.stderr_lines;
+                            state.settings = current_settings;
+                        }
+                        Err(format!(
+                            "Failed to apply new stream settings: {}. Restored previous settings ({}).",
+                            apply_err,
+                            current_settings.summary()
+                        ))
+                    }
+                    Err(restore_err) => {
+                        if let Ok(mut state) = self.inner.lock() {
+                            state.pid = 0;
+                        }
+                        Err(format!(
+                            "Failed to apply new stream settings: {}. Failed to restore the previous pipeline: {}. Please stop and start mirroring again.",
+                            apply_err, restore_err
+                        ))
+                    }
+                }
+            }
+        }
     }
 
     pub fn stop(&self) {
@@ -136,68 +261,43 @@ impl GstRuntime {
             return "no gst stderr captured".to_string();
         };
 
-        stderr_lines
-            .lock()
-            .ok()
-            .map(|lines| lines.join(" | "))
-            .filter(|text| !text.is_empty())
-            .unwrap_or_else(|| "no gst stderr captured".to_string())
+        stderr_summary_from_lines(&stderr_lines)
     }
 }
 
-pub fn spawn_gstreamer(fd: i32, node_id: u32, gst_port: u16) -> Result<GstreamerProcess, String> {
+fn spawn_gstreamer_checked(
+    fd: i32,
+    node_id: u32,
+    gst_port: u16,
+    settings: StreamSettings,
+) -> Result<GstreamerProcess, String> {
+    let process = spawn_gstreamer(fd, node_id, gst_port, settings)?;
+
+    if let Err(err) = wait_for_gstreamer_port(gst_port, &process.stderr_lines) {
+        terminate_gstreamer_process(process.pid);
+        return Err(err);
+    }
+
+    Ok(process)
+}
+
+pub fn spawn_gstreamer(
+    fd: i32,
+    node_id: u32,
+    gst_port: u16,
+    settings: StreamSettings,
+) -> Result<GstreamerProcess, String> {
     let gst_launch = "gst-launch-1.0";
     log::info!(
         "Starting gst pipeline: port={}, node_id={}, max_fps={}, jpeg_quality={}, pipewire_max_buffers={}",
         gst_port,
         node_id,
-        STREAM_MAX_FPS,
-        JPEG_QUALITY,
+        settings.max_fps,
+        settings.jpeg_quality,
         PIPEWIRE_MAX_BUFFERS
     );
     let mut child = Command::new(gst_launch)
-        .arg("pipewiresrc")
-        .arg(format!("fd={}", fd))
-        .arg(format!("path={}", node_id))
-        .arg("do-timestamp=true")
-        .arg(format!("keepalive-time={}", PIPEWIRE_KEEPALIVE_MS))
-        .arg(format!("max-buffers={}", PIPEWIRE_MAX_BUFFERS))
-        .arg("!")
-        .arg("queue")
-        .arg("leaky=downstream")
-        .arg("max-size-buffers=2")
-        .arg("max-size-bytes=0")
-        .arg("max-size-time=0")
-        .arg("!")
-        .arg("videorate")
-        .arg("drop-only=true")
-        .arg(format!("max-rate={}", STREAM_MAX_FPS))
-        .arg("!")
-        .arg("videoconvert")
-        .arg(format!("n-threads={}", VIDEOCONVERT_THREADS))
-        .arg("!")
-        .arg("jpegenc")
-        .arg(format!("quality={}", JPEG_QUALITY))
-        .arg("qos=true")
-        .arg("!")
-        .arg("queue")
-        .arg("leaky=downstream")
-        .arg("max-size-buffers=2")
-        .arg("max-size-bytes=0")
-        .arg("max-size-time=0")
-        .arg("!")
-        .arg("multipartmux")
-        .arg("!")
-        .arg("tcpserversink")
-        .arg("host=127.0.0.1")
-        .arg(format!("port={}", gst_port))
-        .arg("sync=false")
-        .arg("recover-policy=latest")
-        .arg("sync-method=burst")
-        .arg("burst-format=buffers")
-        .arg("burst-value=1")
-        .arg("units-soft-max=4")
-        .arg("units-max=16")
+        .args(gstreamer_command_args(fd, node_id, gst_port, settings))
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
@@ -221,8 +321,111 @@ pub fn spawn_gstreamer(fd: i32, node_id: u32, gst_port: u16) -> Result<Gstreamer
     }
 
     let pid = child.id();
-    std::mem::forget(child);
+    mem::forget(child);
     Ok(GstreamerProcess { pid, stderr_lines })
+}
+
+fn gstreamer_command_args(
+    fd: i32,
+    node_id: u32,
+    gst_port: u16,
+    settings: StreamSettings,
+) -> Vec<String> {
+    vec![
+        "pipewiresrc".to_string(),
+        format!("fd={}", fd),
+        format!("path={}", node_id),
+        "do-timestamp=true".to_string(),
+        format!("keepalive-time={}", PIPEWIRE_KEEPALIVE_MS),
+        format!("max-buffers={}", PIPEWIRE_MAX_BUFFERS),
+        "!".to_string(),
+        "queue".to_string(),
+        "leaky=downstream".to_string(),
+        "max-size-buffers=2".to_string(),
+        "max-size-bytes=0".to_string(),
+        "max-size-time=0".to_string(),
+        "!".to_string(),
+        "videorate".to_string(),
+        "drop-only=true".to_string(),
+        format!("max-rate={}", settings.max_fps),
+        "!".to_string(),
+        "videoconvert".to_string(),
+        format!("n-threads={}", VIDEOCONVERT_THREADS),
+        "!".to_string(),
+        "jpegenc".to_string(),
+        format!("quality={}", settings.jpeg_quality),
+        "qos=true".to_string(),
+        "!".to_string(),
+        "queue".to_string(),
+        "leaky=downstream".to_string(),
+        "max-size-buffers=2".to_string(),
+        "max-size-bytes=0".to_string(),
+        "max-size-time=0".to_string(),
+        "!".to_string(),
+        "multipartmux".to_string(),
+        "!".to_string(),
+        "tcpserversink".to_string(),
+        "host=127.0.0.1".to_string(),
+        format!("port={}", gst_port),
+        "sync=false".to_string(),
+        "recover-policy=latest".to_string(),
+        "sync-method=burst".to_string(),
+        "burst-format=buffers".to_string(),
+        "burst-value=1".to_string(),
+        "units-soft-max=4".to_string(),
+        "units-max=16".to_string(),
+    ]
+}
+
+fn wait_for_gstreamer_port(
+    gst_port: u16,
+    stderr_lines: &Arc<Mutex<Vec<String>>>,
+) -> Result<(), String> {
+    let start = std::time::Instant::now();
+    loop {
+        if TcpStream::connect(("127.0.0.1", gst_port)).is_ok() {
+            return Ok(());
+        }
+
+        if start.elapsed() >= GST_READY_TIMEOUT {
+            return Err(format!(
+                "GStreamer stream did not become ready on port {} within {:?}. gst stderr: {}",
+                gst_port,
+                GST_READY_TIMEOUT,
+                stderr_summary_from_lines(stderr_lines)
+            ));
+        }
+
+        thread::sleep(GST_READY_POLL_INTERVAL);
+    }
+}
+
+fn stderr_summary_from_lines(stderr_lines: &Arc<Mutex<Vec<String>>>) -> String {
+    stderr_lines
+        .lock()
+        .ok()
+        .map(|lines| lines.join(" | "))
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| "no gst stderr captured".to_string())
+}
+
+fn terminate_gstreamer_process(pid: u32) {
+    if pid == 0 {
+        return;
+    }
+
+    unsafe {
+        let r = libc::kill(pid as i32, libc::SIGTERM);
+        if r != 0 {
+            log::warn!(
+                "Failed to SIGTERM gst pid {}: {}",
+                pid,
+                std::io::Error::last_os_error()
+            );
+        } else {
+            log::info!("Sent SIGTERM to gst pid {}", pid);
+        }
+    }
 }
 
 pub fn create_mouse_uinput_device() -> uinput::Device {
@@ -342,5 +545,40 @@ fn setup_abs_axis(fd: libc::c_int, code: u16, min: i32, max: i32, resolution: i3
             &abs,
         );
         assert_eq!(rc, 0, "failed to configure abs axis {}", code);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_stream_settings_are_valid() {
+        assert_eq!(
+            StreamSettings::default(),
+            StreamSettings::new(DEFAULT_STREAM_FPS, DEFAULT_JPEG_QUALITY).expect("defaults")
+        );
+    }
+
+    #[test]
+    fn stream_settings_enforce_bounds() {
+        assert!(StreamSettings::new(0, DEFAULT_JPEG_QUALITY).is_err());
+        assert!(StreamSettings::new(MAX_STREAM_FPS + 1, DEFAULT_JPEG_QUALITY).is_err());
+        assert!(StreamSettings::new(DEFAULT_STREAM_FPS, 0).is_err());
+        assert!(
+            StreamSettings::new(DEFAULT_STREAM_FPS, MAX_JPEG_QUALITY.saturating_add(1)).is_err()
+        );
+    }
+
+    #[test]
+    fn gstreamer_args_include_requested_stream_settings() {
+        let settings = StreamSettings::new(24, 72).expect("settings");
+        let args = gstreamer_command_args(11, 22, 33, settings);
+
+        assert!(args.iter().any(|arg| arg == "max-rate=24"));
+        assert!(args.iter().any(|arg| arg == "quality=72"));
+        assert!(args.iter().any(|arg| arg == "fd=11"));
+        assert!(args.iter().any(|arg| arg == "path=22"));
+        assert!(args.iter().any(|arg| arg == "port=33"));
     }
 }
