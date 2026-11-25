@@ -1,185 +1,94 @@
-# Dopple Render
+# dopple-render
 
-Dopple Render is a COSMIC applet for LAN screen mirroring and remote browser-based control.
+![GitHub License](https://img.shields.io/github/license/k33wee/dopple-render)
+![GitHub Repo stars](https://img.shields.io/github/stars/k33wee/dopple-render)
 
-- Start sharing from the panel popup.
-- Open the generated URL or scan the QR code from any device on your network.
-- Control the shared screen with mouse, touch, or Apple Pencil.
+COSMIC panel applet for mirroring your screen to any browser on the LAN, with remote control from mouse, touch, and Apple Pencil.
 
-For the authoritative snapshot of implemented features, interaction decisions, and current limitations, see:
+Share a screen or window, scan the QR code from a tablet or phone, and drive the desktop from the browser as if you were touching it.
 
-- `docs/CURRENT_STATE_AND_DESIGN_CHOICES.md`
+<img src="./resources/screenshots/home.png" alt="Dopple Render home page with connection, interaction, stream, and share port rows and the Start mirroring button" width="360">
 
-## What is currently implemented
+## Usage
 
-### Core streaming
+Open **COSMIC Settings → Desktop → Panel → Applets** and add "Dopple Render" to your panel.
+You might need to log out and back in to see the applet in the list of available applets.
 
-- PipeWire portal screen capture integration.
-- GStreamer MJPEG stream pipeline tuned for low-latency browser playback (currently capped at 60 FPS on this setup).
-- Built-in Axum stream endpoint (`/stream`) for browser playback.
-- Built-in Axum control server (`/input`) and viewer page (`/` and `/viewer.html`).
-- Optional Secure LAN mode (HTTPS via local self-signed certificate).
-- Optional password protection with viewer login prompt (`/auth/*` + session cookie auth).
-- Live host-side pointer toggle to enable/disable remote input without stopping the stream.
-- Auto-generated viewer URL and QR code in applet popup.
-- Compact live popup with collapsible `Viewer URL` and `Session info` cards.
+Click the panel icon, then:
 
-### Remote input pipeline
+1. In **This mirror**, open **Connection** and choose **HTTP (insecure)** for a trusted network or **HTTPS** for a self-signed certificate (optionally with a password).
+2. Keep the default share port (`4242`) or enter a different one; if the port is taken, startup fails with a bind error and you can pick another.
+3. Open **Interaction** and choose how responsive touch and Pencil gestures should feel.
+4. Press **Start mirroring** and pick a screen or window in the portal dialog.
+5. Scan the QR code or press **Copy link**, then open the URL on the other device. With HTTPS, trust the self-signed certificate on that device once.
+6. Open **Pointer target** to choose where remote input lands: **Fullscreen / source** for display-level mapping, or a specific window.
+7. Open **Stream** to change FPS and JPEG quality while live (viewers reconnect briefly).
+8. **Stop mirroring** ends the session; the portal remembers the source for next time.
 
-- Pointer event ingestion over HTTP JSON.
-- Absolute pointer mapping into host screen coordinates.
-- Left/middle/right button injection via uinput.
-- Scroll injection via relative wheel events (vertical + horizontal).
-- Window-aware coordinate mapping using an explicit popup-selected pointer target (`Fullscreen / source` or a live window).
+The panel icon shows a live badge while a mirror is running.
 
-### Apple Pencil / touch interaction (implemented)
+## Guides
 
-#### Cursor and pointer control
+<details>
+<summary>Features</summary>
 
-- Move virtual cursor with Pointer Events (`pointerType` aware).
-- Single tap / click.
-- Double tap / double click.
-- Long press / context click (right click simulation).
-- Drag-and-drop initiation (press-hold on movement threshold + release).
-- Scroll / pan gesture support.
-- Pinch-to-zoom support with intentional two-finger mode locking.
-- Touch-safe selection mode: single-finger touch moves cursor without clicking; selection/activation is double-tap.
-- Double-tap-and-hold touch drag: second tap held down acts as left-button hold + move.
+- PipeWire portal capture of a screen or window, streamed as MJPEG by GStreamer (1–60 fps, JPEG quality 1–100, changeable live)
+- Built-in HTTP server: viewer page (`/`), stream (`/stream`), input (`/input`), status
+- HTTPS with a locally generated certificate, optional password with viewer login and a session cookie
+- Remote pointer: absolute mapping, left/middle/right click, horizontal and vertical scroll, all through a virtual uinput mouse
+- Touch: tap, double tap, long press for right click, double-tap-and-hold drag, two-finger pan, pinch-to-zoom with mode locking
+- Apple Pencil: pressure and tilt capture, ordered pen events, pressure-responsive cursor, through a virtual uinput pen
+- Interaction profiles (Precision, Balanced, Fast) baked into the viewer URL; switching updates the URL and QR code instantly
+- Pointer target selection: the whole shared source, or one of the live windows reported by the compositor
+- Remote input can be disabled from the host while the stream keeps running
+- Known gaps: clipboard overlays, browser navigation UI, annotation layers, and a formal accessibility audit. The full list lives in `docs/CURRENT_STATE_AND_DESIGN_CHOICES.md`.
 
-#### Form and input controls
+</details>
 
-- Check/uncheck checkboxes.
-- Radio button selection.
-- Select dropdown interaction.
-- Slider/range manipulation.
-- Date/time picker activation.
-- File input activation (tap to open picker flow on remote page).
+<details>
+<summary>Install with just</summary>
 
-#### Device features
-
-- Apple Pencil pressure capture (`PointerEvent.pressure`) and forwarding.
-- Touch vs pen distinction in event payloads and handling.
-- Visual pointer feedback with pressure-responsive cursor size.
-- Ordered pen-event transport to reduce stroke bridging from request reordering.
-- Deferred pen warm-up on first real pen coordinates to keep mirroring startup cursor-neutral.
-
-### Interaction customization
-
-- Applet profile selector:
-  - Precision
-  - Balanced (default)
-  - Fast
-- Profile selection instantly regenerates:
-  - Viewer URL
-  - QR code payload
-- URL-level tuning params for custom gesture behavior.
-
-### Browser-conflict mitigation
-
-- Viewer surface suppresses many native browser interactions (context menu, selection, dragstart, gesture events, etc.) to prioritize remote-control behavior.
-- Note: OS-level edge/system gestures (especially on iPadOS) cannot be fully disabled by web apps.
-
-## Not fully implemented yet (known gaps)
-
-- Full accessibility validation (VoiceOver/ARIA/contrast audit).
-- Clipboard workflow overlays.
-- Back/forward/reload/tab/search UI layer.
-- Annotation/drawing overlays.
-- Formal accessibility validation for custom touch behavior and zoom interactions.
-- Strict focus-gating of remote input based on a true portal-provided selected-window identity is still not implemented because the screencast portal did not expose a direct reliable compositor-window identifier on this tested setup (`stream_id`/`mapping_id` were `None` or not usable as a toplevel id bridge).
-
-## Quick start
-
-### 1) Install dependencies (Debian/Ubuntu example)
+Requires Rust 1.93+ (https://rustup.rs), GStreamer, PipeWire, and the libcosmic build dependencies:
 
 ```bash
 sudo apt install \
-  libpipewire-0.3-dev \
-  libspa-0.2-dev \
-  libgstreamer1.0-dev \
-  libgstreamer-plugins-base1.0-dev \
-  gstreamer1.0-plugins-base \
-  gstreamer1.0-plugins-good \
-  gstreamer1.0-tools \
-  gstreamer1.0-libav \
-  libinput-dev \
-  libuinput-dev \
-  libgtk-3-dev \
-  libxcb1-dev \
-  libxkbcommon-dev \
-  pkg-config \
-  build-essential \
-  libssl-dev \
-  libdbus-1-dev \
-  libudev-dev \
-  libclang-dev
+  libpipewire-0.3-dev libspa-0.2-dev \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-tools gstreamer1.0-libav \
+  libinput-dev libuinput-dev libgtk-3-dev libxcb1-dev libxkbcommon-dev \
+  libssl-dev libdbus-1-dev libudev-dev libclang-dev \
+  pkg-config build-essential cmake just
 ```
-
-Install Rust stable via rustup: https://rustup.rs
-
-### 2) Build and run
-
-```bash
-git clone https://github.com/k33wee/dopple-render.git
-cd dopple-render
-cargo build --release
-cargo run -- --standalone
-```
-
-`--standalone` opens the popup as a regular window when no panel hosts the applet,
-which is the quickest way to try it.
-
-## Build/Install with just
-
-Requires `just` and the build dependencies listed above.
 
 ```bash
 # format check, clippy, and tests
 just check
 
-# build release binary
+# build the release binary
 just build
 
-# install applet files (default prefix: /usr)
+# install system-wide under /usr (restart the panel to see it)
 sudo just install
-
-# uninstall installed applet files
 sudo just uninstall
 ```
 
-### 3) Use
+For development, `just run` opens the popup as a regular window (`--standalone`).
 
-1. Click the Dopple Render panel icon.
-2. In **This mirror**, open **Connection** and choose:
-   - **HTTP (insecure)** for a trusted network
-   - **HTTPS** for a self-signed certificate (optionally with a password)
-3. Keep the default share port (`4242`) or enter a different port.
-4. Open **Interaction** and choose a gesture profile (optional).
-5. Click **Start mirroring** and pick a screen or window in the portal dialog.
-6. Scan the QR code or copy the link.
-7. If using HTTPS, trust the generated self-signed certificate on your client device.
-8. Open **Pointer target** to choose where remote input lands:
-   - **Fullscreen / source** for display-level mapping
-   - a specific window for window-targeted mapping
-9. Control from the browser. **Stream** lets you change FPS and JPEG quality while live.
+</details>
 
-Port note:
+<details>
+<summary>Troubleshooting</summary>
 
-- The share port defaults to `4242` and can be changed before starting mirroring.
-- If the chosen port is already in use, startup will fail with a bind error and you can retry with a different port.
+- Ensure `gst-launch-1.0` is in PATH.
+- Ensure Wayland and portal access are available (the screencast portal must be running).
+- Ensure the firewall allows the share port.
+- If scroll or clicks do nothing, verify uinput permissions and kernel input support.
+- If the QR code or URL shows the wrong address, check that `local_ipaddress` can see the LAN interface; the viewer URL uses the machine's local IP.
 
-### Password-protected sessions
+</details>
 
-- Before starting, open **Connection**, choose **HTTPS**, and enable **Require password**.
-- Viewer clients are prompted for password before stream/control access.
-- Protected endpoints:
-  - `GET /stream`
-  - `POST /input`
-- Session auth uses an HTTP-only cookie after successful `POST /auth/login`.
-
-Security note:
-
-- Passwords are only honored over HTTPS; switching back to HTTP clears the password.
+<details>
+<summary>Gesture tuning parameters</summary>
 
 ## Gesture tuning parameters
 
@@ -259,9 +168,19 @@ Fast:
 - `pinch_activation_px=14`
 - `touch_pan_mode=two_finger`
 
-## Troubleshooting
+</details>
 
-- Ensure `gst-launch-1.0` is in PATH.
-- Ensure Wayland + portal access is available.
-- Ensure firewall allows dynamic stream/control ports.
-- If scroll doesn’t work, verify uinput permissions and kernel input support.
+<details>
+<summary>Technical notes</summary>
+
+- App ID: `io.github.k33wee.dopple_render`
+- The stream is served by an Axum server on the share port; the GStreamer pipeline is a child process fed by the PipeWire fd from the portal
+- Everything that exists only while a mirror runs (server, pipeline, certificate) is owned by one `Session`; stopping is dropping it
+- The viewer is a static page (`viewer.html` + `viewer/`) served by the app, tuned for Safari on iPadOS
+- Built on [libcosmic](https://github.com/pop-os/libcosmic)
+
+</details>
+
+## Attribution
+
+- "COSMIC" is a desktop environment by System76.
