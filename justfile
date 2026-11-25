@@ -22,7 +22,7 @@ test:
 run:
     cargo run --locked -- --standalone
 
-install:
+install: build
     install -Dm755 target/release/{{binary}} {{prefix}}/bin/{{name}}
     install -Dm644 resources/{{appid}}.desktop {{prefix}}/share/applications/{{appid}}.desktop
     install -Dm644 resources/{{appid}}.metainfo.xml {{prefix}}/share/metainfo/{{appid}}.metainfo.xml
