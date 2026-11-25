@@ -109,7 +109,7 @@ mod tests {
 
     #[test]
     fn compute_screen_bounds_handles_single_output_origin() {
-        let outputs = vec![OutputData {
+        let outputs = [OutputData {
             x: 0,
             y: 0,
             width: 1920,
@@ -121,7 +121,7 @@ mod tests {
 
     #[test]
     fn compute_screen_bounds_uses_max_right_and_bottom_across_outputs() {
-        let outputs = vec![
+        let outputs = [
             OutputData {
                 x: 0,
                 y: 0,

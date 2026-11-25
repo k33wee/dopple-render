@@ -40,23 +40,12 @@ pub struct AppState {
     pub pointer_enabled: Arc<AtomicBool>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct PenContactState {
     pub in_contact: bool,
     pub last_abs_x: i32,
     pub last_abs_y: i32,
     pub last_event_at: Option<Instant>,
-}
-
-impl Default for PenContactState {
-    fn default() -> Self {
-        Self {
-            in_contact: false,
-            last_abs_x: 0,
-            last_abs_y: 0,
-            last_event_at: None,
-        }
-    }
 }
 
 #[derive(Clone)]

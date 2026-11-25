@@ -27,7 +27,7 @@ Primary target workflow:
 - optional Secure LAN TLS mode (HTTPS with self-signed cert)
 - browser viewer page served by the app
 - generated share URL and QR code in the applet popup
-- compact live popup with collapsible `Viewer URL` and `Session info` cards
+- popup with a home page (summary rows that link to Connection, Interaction, Stream, and Pointer target sub-pages), a QR code card while live, and a session details section
 
 ### 2.2 Remote pointer and button control
 
@@ -267,11 +267,12 @@ Current dedicated docs:
 
 ### Applet UI and profile generation
 
-- `src/app/ui/model.rs`
-- `src/app/ui/share.rs`
-- `src/app/ui/popup.rs`
-- `src/app/ui/update.rs`
-- `src/app/ui/application.rs`
+- `src/app/applet.rs` (state, messages, commands; the phase is derived from `starting` and `session`)
+- `src/app/applet/view/` (home, connection, interaction, stream, pointer, about pages)
+- `src/app/session.rs` (everything that exists only while a mirror is live; dropped to stop)
+- `src/app/share.rs` (viewer URL and QR code)
+- `src/app/tuning.rs` (gesture profiles)
+- `src/app/pointer_target.rs` (pointer target choices)
 
 ### Window and screen geometry tracking
 

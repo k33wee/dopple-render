@@ -20,6 +20,8 @@ fn tilt_value(value: Option<f64>) -> i32 {
     value.unwrap_or(0.0).round().clamp(-90.0, 90.0) as i32
 }
 
+// Each value comes from a different remote event field; a struct would only add a layer.
+#[allow(clippy::too_many_arguments)]
 fn should_force_pen_lift(
     in_contact: bool,
     last_abs_x: i32,
@@ -50,6 +52,8 @@ fn should_force_pen_lift(
     dist_sq >= threshold_sq
 }
 
+// Each value is a distinct uinput axis; a struct would only add a layer.
+#[allow(clippy::too_many_arguments)]
 fn sync_pen_frame(
     device: &mut uinput::Device,
     event: &InputEvent,

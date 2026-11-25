@@ -120,24 +120,23 @@ Install Rust stable via rustup: https://rustup.rs
 ### 2) Build and run
 
 ```bash
-git clone https://github.com/yourusername/dopple-render.git
+git clone https://github.com/k33wee/dopple-render.git
 cd dopple-render
 cargo build --release
-cargo run
+cargo run -- --standalone
 ```
+
+`--standalone` opens the popup as a regular window when no panel hosts the applet,
+which is the quickest way to try it.
 
 ## Build/Install with just
 
-This project includes a `just` workflow for applet packaging-style install/uninstall.
-
-### Dependencies
-
-- `just`
-- Build dependencies for libcosmic + media stack (see dependency section above)
-
-### Commands
+Requires `just` and the build dependencies listed above.
 
 ```bash
+# format check, clippy, and tests
+just check
+
 # build release binary
 just build
 
@@ -148,30 +147,21 @@ sudo just install
 sudo just uninstall
 ```
 
-### Custom prefix
-
-Use a custom install root (useful for packaging):
-
-```bash
-sudo just prefix=/app install
-sudo just prefix=/app uninstall
-```
-
 ### 3) Use
 
 1. Click the Dopple Render panel icon.
-2. Choose connection security mode:
-   - **Standard LAN (HTTP)**
-   - **Secure LAN (HTTPS)**
+2. In **This mirror**, open **Connection** and choose:
+   - **HTTP (insecure)** for a trusted network
+   - **HTTPS** for a self-signed certificate (optionally with a password)
 3. Keep the default share port (`4242`) or enter a different port.
-4. Choose an interaction profile (optional).
-5. Click **Start Mirroring**.
-6. Open the generated URL or scan the QR code.
-7. If using Secure LAN, trust the generated self-signed certificate on your client device.
-8. In the live popup, choose a **Pointer target**:
+4. Open **Interaction** and choose a gesture profile (optional).
+5. Click **Start mirroring** and pick a screen or window in the portal dialog.
+6. Scan the QR code or copy the link.
+7. If using HTTPS, trust the generated self-signed certificate on your client device.
+8. Open **Pointer target** to choose where remote input lands:
    - **Fullscreen / source** for display-level mapping
-   - a specific live window for window-targeted mapping
-9. Control from browser.
+   - a specific window for window-targeted mapping
+9. Control from the browser. **Stream** lets you change FPS and JPEG quality while live.
 
 Port note:
 
@@ -180,7 +170,7 @@ Port note:
 
 ### Password-protected sessions
 
-- In idle popup state, enable **Require password** and set a password before starting.
+- Before starting, open **Connection**, choose **HTTPS**, and enable **Require password**.
 - Viewer clients are prompted for password before stream/control access.
 - Protected endpoints:
   - `GET /stream`
@@ -189,7 +179,7 @@ Port note:
 
 Security note:
 
-- Password auth works over HTTP and HTTPS, but HTTPS is strongly recommended to avoid exposing password traffic on LAN.
+- Passwords are only honored over HTTPS; switching back to HTTP clears the password.
 
 ## Gesture tuning parameters
 

@@ -138,13 +138,10 @@ impl Dispatch<zcosmic_toplevel_handle_v1::ZcosmicToplevelHandleV1, ()> for Watch
                 }
                 zcosmic_toplevel_handle_v1::Event::State { state: states } => {
                     let mut focused = false;
-                    for chunk in states.chunks_exact(4) {
-                        if let Ok(bytes) = chunk.try_into() {
-                            let state_val = u32::from_ne_bytes(bytes);
-                            if state_val == 2 {
-                                focused = true;
-                                break;
-                            }
+                    for chunk in states.as_chunks::<4>().0 {
+                        if u32::from_ne_bytes(*chunk) == 2 {
+                            focused = true;
+                            break;
                         }
                     }
 

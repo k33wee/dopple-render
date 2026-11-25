@@ -1,8 +1,9 @@
 [package]
 name = "dopple-render"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["k33wee (https://github.com/k33wee)"]
 edition = "2024"
+rust-version = "1.93"
 license = "GPL-3.0-or-later"
 description = "Dopple Render: native COSMIC applet for desktop screen mirroring"
 
@@ -12,7 +13,7 @@ rust-embed = "8.11.0"
 tracing = "0.1"
 env_logger = "0.10.2"
 log = "0.4.29"
-ashpd = { version = "0.13.10", features = ["screencast"] }
+ashpd = { version = "0.13.10", default-features = false, features = ["tokio", "screencast"] }
 pipewire = "0.9"
 libc = "0.2"
 tokio = { version = "1.52.1", features = ["full"] }
@@ -37,10 +38,20 @@ cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols", version
 
 [dependencies.libcosmic]
 git = "https://github.com/pop-os/libcosmic.git"
+rev = "009fb9d4138f25615122c4ccc42d025472da9cdd"
+default-features = false
 features = [
-    # Applet support
+    # COSMIC applet support. This pulls in the Wayland/winit/tokio pieces needed by applets.
+    "applet",
     "applet-token",
     # Native iced QR widget
-    "qr_code"
+    "qr_code",
+    "a11y",
 ]
-default-features = false
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[profile.dev]
+debug = 0

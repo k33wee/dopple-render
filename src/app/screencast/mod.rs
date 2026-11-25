@@ -13,26 +13,45 @@ use ashpd::desktop::screencast::{
 };
 use std::net::TcpListener;
 use std::os::fd::IntoRawFd;
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
-use crate::app::MirrorResult;
 use crate::app::server::{
     AppState, AuthState, PenContactState, ServerSecurityMode, ensure_lan_tls_certificate,
     start_axum_server,
 };
+use crate::app::session::Session;
 use crate::app::window_watcher::spawn_watcher;
 
 use metadata::extract_selected_stream;
 use runtime::{create_mouse_uinput_device, create_pen_uinput_device};
 
-pub async fn request_screencast(
-    restore_token: Option<String>,
-    security_mode: ServerSecurityMode,
-    access_password: Option<String>,
-    pointer_enabled: Arc<AtomicBool>,
-    requested_api_port: u16,
-    stream_settings: StreamSettings,
-) -> MirrorResult {
+/// What to mirror, and how to serve it.
+pub struct MirrorRequest {
+    /// Token from an earlier session, so the portal can restore the same source.
+    pub restore_token: Option<String>,
+    pub security_mode: ServerSecurityMode,
+    /// Password viewers must enter; only honored in TLS mode.
+    pub access_password: Option<String>,
+    /// Shared switch the applet flips to enable or disable remote input.
+    pub pointer_enabled: Arc<AtomicBool>,
+    /// Port for the viewer page and API. Binding fails if it is taken.
+    pub port: u16,
+    pub stream_settings: StreamSettings,
+}
+
+/// Asks the user to pick a screen or window, then streams it until the
+/// returned session is dropped.
+pub async fn request_screencast(request: MirrorRequest) -> Result<Session, String> {
+    let MirrorRequest {
+        restore_token,
+        security_mode,
+        access_password,
+        pointer_enabled,
+        port: requested_api_port,
+        stream_settings,
+    } = request;
+
     let proxy = Screencast::new()
         .await
         .map_err(|e| format!("Failed to create Screencast proxy: {}", e))?;
@@ -152,7 +171,7 @@ pub async fn request_screencast(
                 gst_runtime: gst_runtime.clone(),
                 auth: AuthState::new(access_password)?,
                 security_mode,
-                pointer_enabled,
+                pointer_enabled: pointer_enabled.clone(),
             };
 
             let tls_status = match security_mode {
@@ -185,19 +204,19 @@ pub async fn request_screencast(
                 ));
             }
 
-            Ok((
+            Ok(Session {
                 info,
-                Some(api_port),
-                Some(api_port),
-                gst_runtime.pid(),
-                Some(gst_runtime.clone()),
+                port: api_port,
+                pid: gst_runtime.pid(),
+                gst_runtime: Some(gst_runtime),
                 security_mode,
-                tls_status,
-                new_restore_token,
-                Some(api_shutdown_tx),
-                selected.is_window,
+                tls: tls_status,
+                restore_token: new_restore_token,
+                is_window_share: selected.is_window,
                 shared_source_pointer_target_available,
-            ))
+                pointer_enabled,
+                shutdown_tx: Some(api_shutdown_tx),
+            })
         }
         Err(e) => Err(format!("Failed to open PipeWire remote: {}", e)),
     }

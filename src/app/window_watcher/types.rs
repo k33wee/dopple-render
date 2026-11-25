@@ -150,6 +150,8 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
 
+    // Each field is set independently by the tests; a struct would only add a layer.
+    #[allow(clippy::too_many_arguments)]
     fn tracked(
         ext_id: &str,
         title: &str,

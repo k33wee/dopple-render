@@ -1,21 +1,26 @@
-use super::model::{AppModel, InteractionTuningProfile};
-use crate::app::server::ServerSecurityMode;
+//! The viewer URL a remote device opens, and the QR code that carries it.
 
-pub fn build_lan_url(
-    api: u16,
+use cosmic::widget::qr_code::Data;
+
+use crate::app::server::ServerSecurityMode;
+use crate::app::tuning::InteractionTuningProfile;
+
+#[must_use]
+pub fn lan_url(
+    port: u16,
     profile: InteractionTuningProfile,
     security_mode: ServerSecurityMode,
 ) -> String {
-    build_lan_url_for_host(
-        api,
+    lan_url_for_host(
+        port,
         profile,
         security_mode,
         local_ipaddress::get().as_deref(),
     )
 }
 
-fn build_lan_url_for_host(
-    api: u16,
+fn lan_url_for_host(
+    port: u16,
     profile: InteractionTuningProfile,
     security_mode: ServerSecurityMode,
     host: Option<&str>,
@@ -25,31 +30,20 @@ fn build_lan_url_for_host(
         "{}://{}:{}/?api={}&{}",
         security_mode.scheme(),
         host,
-        api,
-        api,
+        port,
+        port,
         profile.query_string()
     )
 }
 
-fn build_qr_data(url: &str) -> Option<cosmic::widget::qr_code::Data> {
-    match cosmic::widget::qr_code::Data::new(url) {
+/// QR data for `url`, or `None` if the URL does not fit a code.
+#[must_use]
+pub fn qr_code_for(url: &str) -> Option<Data> {
+    match Data::new(url) {
         Ok(data) => Some(data),
         Err(err) => {
             log::warn!("Failed to generate QR code from URL: {}", err);
             None
-        }
-    }
-}
-
-impl AppModel {
-    pub(super) fn refresh_share_artifacts(&mut self) {
-        if let Some(api) = self.api_port {
-            let lan_url = build_lan_url(api, self.tuning_profile, self.server_security_mode);
-            self.qr_data = build_qr_data(&lan_url);
-            self.share_url = Some(lan_url);
-        } else {
-            self.qr_data = None;
-            self.share_url = None;
         }
     }
 }
@@ -60,7 +54,7 @@ mod tests {
 
     #[test]
     fn build_lan_url_for_host_uses_http_scheme_and_profile_query() {
-        let url = build_lan_url_for_host(
+        let url = lan_url_for_host(
             4242,
             InteractionTuningProfile::Balanced,
             ServerSecurityMode::InsecureHttp,
@@ -73,7 +67,7 @@ mod tests {
 
     #[test]
     fn build_lan_url_for_host_uses_https_when_secure_mode_selected() {
-        let url = build_lan_url_for_host(
+        let url = lan_url_for_host(
             9443,
             InteractionTuningProfile::Fast,
             ServerSecurityMode::SecureLanTls,
@@ -86,7 +80,7 @@ mod tests {
 
     #[test]
     fn build_lan_url_for_host_falls_back_to_localhost() {
-        let url = build_lan_url_for_host(
+        let url = lan_url_for_host(
             8080,
             InteractionTuningProfile::Precision,
             ServerSecurityMode::InsecureHttp,
