@@ -19,9 +19,6 @@ pub(super) fn popup(app: &Applet) -> Element<'_, Message> {
         .height(Length::Fill);
     if app.page == Page::Home {
         content = content.push(header());
-    } else {
-        // The live controls stay in the footer, so Back has to live up here.
-        content = content.push(back_button());
     }
     let body = match app.page {
         Page::Home => home::page(app),
