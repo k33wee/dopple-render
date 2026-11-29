@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use crate::app::server::{
-    AppState, AuthState, PenContactState, ServerSecurityMode, ensure_lan_tls_certificate,
+    AppState, AuthState, Devices, ServerSecurityMode, StreamGeometry, ensure_lan_tls_certificate,
     start_axum_server,
 };
 use crate::app::session::Session;
@@ -145,34 +145,24 @@ pub async fn request_screencast(request: MirrorRequest) -> Result<Session, Strin
 
             let watcher_data = spawn_watcher();
             watcher_data.clear_selected_window();
-            let active_geometry = watcher_data.active_geometry;
-            let pointer_target_mode = watcher_data.pointer_target_mode;
-            let screen_size = watcher_data.screen_size;
             let shared_source_pointer_target_available =
                 !selected.is_window || selected.stream_position.is_some();
-
-            let app_state = AppState {
-                gst_port,
-                mouse_device: std::sync::Arc::new(tokio::sync::Mutex::new(mouse_uinput_dev)),
-                pen_device: std::sync::Arc::new(tokio::sync::Mutex::new(pen_uinput_dev)),
-                width: selected.width,
-                height: selected.height,
+            let stream = StreamGeometry {
+                size: (selected.width as i32, selected.height as i32),
+                position: selected.stream_position,
                 is_window: selected.is_window,
-                stream_position: selected.stream_position,
-                active_geometry,
-                pointer_target_mode,
-                screen_size,
-                scroll_remainder: std::sync::Arc::new(std::sync::Mutex::new((0.0, 0.0))),
-                zoom_remainder: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
-                pen_contact_state: std::sync::Arc::new(std::sync::Mutex::new(
-                    PenContactState::default(),
-                )),
-                pen_warmup_done: std::sync::Arc::new(std::sync::Mutex::new(false)),
-                gst_runtime: gst_runtime.clone(),
-                auth: AuthState::new(access_password)?,
-                security_mode,
-                pointer_enabled: pointer_enabled.clone(),
             };
+
+            let app_state = AppState::new(
+                gst_port,
+                gst_runtime.clone(),
+                Devices::new(mouse_uinput_dev, pen_uinput_dev),
+                stream,
+                &watcher_data,
+                AuthState::new(access_password)?,
+                security_mode,
+                pointer_enabled.clone(),
+            );
 
             let tls_status = match security_mode {
                 ServerSecurityMode::InsecureHttp => None,

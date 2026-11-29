@@ -36,6 +36,14 @@ Primary target workflow:
 - window-share mapping pinned to a resolved selected window instead of following later focus changes
 - mouse/touch scroll injection through virtual wheel events
 
+Coordinate mapping, end to end:
+
+1. The viewer maps the finger or pen position to `0.0..=1.0` relative to the drawn picture, honoring `object-fit: contain` letterboxing (`viewer/geometry.js`).
+2. The backend places that relative point on the shared source's **logical** rectangle, then scales it onto the `0..=32767` range of the virtual devices relative to the output layout (`src/app/server/mapping.rs`).
+3. The compositor maps the device range back onto the layout, so the round trip is exact to well under a logical pixel.
+
+The logical rectangle of a shared monitor comes from the compositor's output layout (via the window watcher), **not** from the portal's `streams[].size`: since xdg-desktop-portal-cosmic 1.11 that value is the physical mode size (3440x1440 on a 125 % display), while the compositor's layout is logical (2752x1152). Trusting it stretched every pointer position by the scale factor. Window shares carry a logical size but no position, which is why they ask for a target window.
+
 ### 2.3 Touch and Apple Pencil interaction model
 
 #### Pencil
@@ -232,6 +240,14 @@ What remains unimplemented:
 
 ## 6) Current testing posture
 
+Pointer mapping is covered without a device:
+
+- `src/app/server/mapping.rs`: table and property tests for every mapping mode (scaled monitor, legacy portals, multi-output layouts including negative origins, pinned windows, fallbacks), including a sub-pixel round-trip through the compositor's inverse mapping.
+- `src/app/server/input.rs`: the real `/input` handler runs against recording devices (`src/app/server/device.rs`) and asserts the exact uinput event stream, in order, for mouse, pen, batches, and disabled input.
+- `viewer/tests/geometry.test.mjs`: `node --test` checks for the viewer's letterbox-aware relative mapping.
+
+`just check` runs all of them. Real-device testing remains for feel (latency, gesture tuning):
+
 Primary real-device testing target:
 
 - iPad Air 4
@@ -262,7 +278,8 @@ Current dedicated docs:
 ### Backend input model and injection
 
 - `src/app/server/input.rs`
-- `src/app/server/state.rs`
+- `src/app/server/mapping.rs` (viewer-relative to device coordinates)
+- `src/app/server/device.rs` (virtual devices; recordable in tests)
 - `src/app/screencast/runtime.rs`
 
 ### Applet UI and profile generation

@@ -35,7 +35,7 @@ The panel icon shows a live badge while a mirror is running.
 - PipeWire portal capture of a screen or window, streamed as MJPEG by GStreamer (1–60 fps, JPEG quality 1–100, changeable live)
 - Built-in HTTP server: viewer page (`/`), stream (`/stream`), input (`/input`), status
 - HTTPS with a locally generated certificate, optional password with viewer login and a session cookie
-- Remote pointer: absolute mapping, left/middle/right click, horizontal and vertical scroll, all through a virtual uinput mouse
+- Remote pointer: absolute mapping through the compositor's logical output layout (correct on scaled displays), left/middle/right click, horizontal and vertical scroll, all through a virtual uinput mouse
 - Touch: tap, double tap, long press for right click, double-tap-and-hold drag, two-finger pan, pinch-to-zoom with mode locking
 - Apple Pencil: pressure and tilt capture, ordered pen events, pressure-responsive cursor, through a virtual uinput pen
 - Interaction profiles (Precision, Balanced, Fast) baked into the viewer URL; switching updates the URL and QR code instantly
@@ -61,7 +61,7 @@ sudo apt install \
 ```
 
 ```bash
-# format check, clippy, and tests
+# format check, clippy, Rust tests, and viewer tests (Node.js for the last)
 just check
 
 # build the release binary

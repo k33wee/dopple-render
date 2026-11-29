@@ -90,6 +90,21 @@ pub enum GstStreamState {
 }
 
 impl GstRuntime {
+    /// A runtime with no pipeline, for tests that never touch the stream.
+    #[cfg(test)]
+    pub(crate) fn detached() -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(GstRuntimeState {
+                fd: -1,
+                node_id: 0,
+                gst_port: 0,
+                pid: 0,
+                stderr_lines: Arc::new(Mutex::new(Vec::new())),
+                settings: StreamSettings::default(),
+            })),
+        }
+    }
+
     pub fn new(
         fd: i32,
         node_id: u32,

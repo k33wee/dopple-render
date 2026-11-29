@@ -15,9 +15,16 @@ check:
     cargo fmt --check
     cargo clippy --locked --all-targets -- -D warnings
     cargo test --locked
+    just test-viewer
 
 test:
     cargo test --locked
+
+# Viewer geometry tests with node's built-in runner (no dependencies).
+test-viewer:
+    if command -v node >/dev/null 2>&1; then \
+        node --test viewer/tests/; \
+    else echo "node not found; skipping viewer tests"; fi
 
 run:
     cargo run --locked -- --standalone

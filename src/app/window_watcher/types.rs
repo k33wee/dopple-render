@@ -3,13 +3,63 @@ use std::sync::{Arc, Mutex};
 
 const APPLET_APP_ID: &str = "io.github.k33wee.dopple_render";
 
+/// A rectangle in compositor logical pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct WindowGeometry {
+pub struct Rect {
     pub x: i32,
     pub y: i32,
     pub width: i32,
     pub height: i32,
 }
+
+impl Rect {
+    pub const fn new(x: i32, y: i32, width: i32, height: i32) -> Self {
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    pub const fn origin(self) -> (i32, i32) {
+        (self.x, self.y)
+    }
+
+    pub const fn right(self) -> i32 {
+        self.x.saturating_add(self.width)
+    }
+
+    pub const fn bottom(self) -> i32 {
+        self.y.saturating_add(self.height)
+    }
+
+    pub const fn size(self) -> (i32, i32) {
+        (self.width, self.height)
+    }
+
+    /// Smallest rectangle covering every non-empty `rects`, or `None` if there is none.
+    #[must_use]
+    pub fn bounding_box(rects: &[Self]) -> Option<Self> {
+        rects
+            .iter()
+            .filter(|rect| rect.width > 0 && rect.height > 0)
+            .copied()
+            .reduce(|a, b| {
+                let x = a.x.min(b.x);
+                let y = a.y.min(b.y);
+                Self::new(
+                    x,
+                    y,
+                    a.right().max(b.right()) - x,
+                    a.bottom().max(b.bottom()) - y,
+                )
+            })
+    }
+}
+
+/// Where a window sits in the compositor layout.
+pub type WindowGeometry = Rect;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PointerTargetMode {
@@ -38,6 +88,8 @@ impl TrackedWindow {
 #[derive(Clone)]
 pub struct WatcherData {
     pub active_geometry: Arc<Mutex<Option<WindowGeometry>>>,
+    /// Logical rectangle of every output, as last reported by the compositor.
+    pub outputs: Arc<Mutex<Vec<Rect>>>,
     pub screen_size: Arc<Mutex<(i32, i32)>>,
     pub windows: Arc<Mutex<HashMap<String, TrackedWindow>>>,
     pub selected_window_ext_id: Arc<Mutex<Option<String>>>,
@@ -146,7 +198,7 @@ fn window_sort_key(window: &TrackedWindow) -> (u8, u8, String, String, String) {
 
 #[cfg(test)]
 mod tests {
-    use super::{PointerTargetMode, TrackedWindow, WatcherData, WindowGeometry};
+    use super::{PointerTargetMode, Rect, TrackedWindow, WatcherData, WindowGeometry};
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
 
@@ -189,7 +241,42 @@ mod tests {
             windows: Arc::new(Mutex::new(snapshot)),
             selected_window_ext_id: Arc::new(Mutex::new(None)),
             pointer_target_mode: Arc::new(Mutex::new(PointerTargetMode::AwaitingSelection)),
+            outputs: Arc::new(Mutex::new(Vec::new())),
         }
+    }
+
+    fn outputs(rects: &[(i32, i32, i32, i32)]) -> Vec<Rect> {
+        rects
+            .iter()
+            .map(|&(x, y, width, height)| Rect::new(x, y, width, height))
+            .collect()
+    }
+
+    #[test]
+    fn bounding_box_returns_none_without_outputs() {
+        assert_eq!(Rect::bounding_box(&[]), None);
+        assert_eq!(
+            Rect::bounding_box(&[Rect::new(0, 0, 0, 0), Rect::new(0, 0, 1920, 0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn bounding_box_covers_single_output() {
+        let outputs = outputs(&[(0, 0, 2752, 1152)]);
+        assert_eq!(
+            Rect::bounding_box(&outputs),
+            Some(Rect::new(0, 0, 2752, 1152))
+        );
+    }
+
+    #[test]
+    fn bounding_box_includes_outputs_left_and_above_the_origin() {
+        let outputs = outputs(&[(0, 0, 2752, 1152), (-1920, -200, 1920, 1080)]);
+        let layout = Rect::bounding_box(&outputs).expect("layout");
+
+        assert_eq!(layout, Rect::new(-1920, -200, 4672, 1352));
+        assert_eq!((layout.right(), layout.bottom()), (2752, 1152));
     }
 
     #[test]

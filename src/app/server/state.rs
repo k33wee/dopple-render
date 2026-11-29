@@ -1,4 +1,7 @@
 use crate::app::server::ServerSecurityMode;
+use crate::app::server::device::Devices;
+use crate::app::server::mapping::{PointerGeometry, StreamGeometry, resolve_shared_source};
+use crate::app::window_watcher::{PointerTargetMode, Rect, WindowGeometry};
 use argon2::Argon2;
 use argon2::PasswordVerifier;
 use argon2::password_hash::PasswordHash;
@@ -20,17 +23,18 @@ const SESSION_TTL: Duration = Duration::from_secs(8 * 60 * 60);
 pub struct AppState {
     pub gst_port: u16,
     pub gst_runtime: crate::app::screencast::GstRuntime,
-    pub mouse_device: std::sync::Arc<tokio::sync::Mutex<uinput::Device>>,
-    pub pen_device: std::sync::Arc<tokio::sync::Mutex<uinput::Device>>,
-    pub width: f64,
-    pub height: f64,
-    pub is_window: bool,
-    pub stream_position: Option<(i32, i32)>,
-    pub active_geometry:
-        std::sync::Arc<std::sync::Mutex<Option<crate::app::window_watcher::WindowGeometry>>>,
-    pub pointer_target_mode:
-        std::sync::Arc<std::sync::Mutex<crate::app::window_watcher::PointerTargetMode>>,
-    pub screen_size: std::sync::Arc<std::sync::Mutex<(i32, i32)>>,
+    /// Virtual devices remote input is injected through.
+    pub devices: std::sync::Arc<tokio::sync::Mutex<Devices>>,
+    /// What the portal reported about the shared stream.
+    pub stream: StreamGeometry,
+    /// Logical rectangle of every output, kept current by the compositor watcher.
+    pub outputs: Arc<Mutex<Vec<Rect>>>,
+    /// Device-space size to use while no output layout is known yet.
+    pub screen_size: Arc<Mutex<(i32, i32)>>,
+    pub active_geometry: Arc<Mutex<Option<WindowGeometry>>>,
+    pub pointer_target_mode: Arc<Mutex<PointerTargetMode>>,
+    /// Last geometry reported to the log, so changes are logged once each.
+    last_geometry: Arc<Mutex<Option<PointerGeometry>>>,
     pub scroll_remainder: std::sync::Arc<std::sync::Mutex<(f64, f64)>>,
     pub zoom_remainder: std::sync::Arc<std::sync::Mutex<f64>>,
     pub pen_contact_state: std::sync::Arc<std::sync::Mutex<PenContactState>>,
@@ -38,6 +42,87 @@ pub struct AppState {
     pub auth: AuthState,
     pub security_mode: ServerSecurityMode,
     pub pointer_enabled: Arc<AtomicBool>,
+}
+
+impl AppState {
+    // Each value is wired from a different owner at session start; a struct would only add a layer.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        gst_port: u16,
+        gst_runtime: crate::app::screencast::GstRuntime,
+        devices: Devices,
+        stream: StreamGeometry,
+        watcher: &crate::app::window_watcher::WatcherData,
+        auth: AuthState,
+        security_mode: ServerSecurityMode,
+        pointer_enabled: Arc<AtomicBool>,
+    ) -> Self {
+        Self {
+            gst_port,
+            gst_runtime,
+            devices: std::sync::Arc::new(tokio::sync::Mutex::new(devices)),
+            stream,
+            outputs: watcher.outputs.clone(),
+            screen_size: watcher.screen_size.clone(),
+            active_geometry: watcher.active_geometry.clone(),
+            pointer_target_mode: watcher.pointer_target_mode.clone(),
+            last_geometry: Arc::new(Mutex::new(None)),
+            scroll_remainder: Arc::new(Mutex::new((0.0, 0.0))),
+            zoom_remainder: Arc::new(Mutex::new(0.0)),
+            pen_contact_state: Arc::new(Mutex::new(PenContactState::default())),
+            pen_warmup_done: Arc::new(Mutex::new(false)),
+            auth,
+            security_mode,
+            pointer_enabled,
+        }
+    }
+
+    /// Geometry the next remote event is mapped through, logged whenever it changes.
+    pub fn pointer_geometry(&self) -> PointerGeometry {
+        // Outputs are published as their position and size arrive; skip half-reported ones.
+        let mut outputs = self
+            .outputs
+            .lock()
+            .map(|outputs| outputs.clone())
+            .unwrap_or_default();
+        outputs.retain(|output| output.width > 0 && output.height > 0);
+        let fallback = self
+            .screen_size
+            .lock()
+            .map(|size| Rect::new(0, 0, size.0, size.1))
+            .unwrap_or_default();
+        let geometry = PointerGeometry {
+            device_space: Rect::bounding_box(&outputs).unwrap_or(fallback),
+            shared_source: resolve_shared_source(&self.stream, &outputs),
+            pinned_window: self.active_geometry.lock().ok().and_then(|pinned| *pinned),
+            is_window_share: self.stream.is_window,
+            mode: self
+                .pointer_target_mode
+                .lock()
+                .map(|mode| *mode)
+                .unwrap_or(PointerTargetMode::AwaitingSelection),
+        };
+        self.log_geometry_change(&geometry);
+        geometry
+    }
+
+    fn log_geometry_change(&self, geometry: &PointerGeometry) {
+        let Ok(mut last) = self.last_geometry.lock() else {
+            return;
+        };
+        if last.as_ref() != Some(geometry) {
+            log::info!(
+                "Pointer mapping: mode={:?}, device_space={:?}, shared_source={:?}, pinned_window={:?}; stream size={:?} position={:?}",
+                geometry.mode,
+                geometry.device_space,
+                geometry.shared_source,
+                geometry.pinned_window,
+                self.stream.size,
+                self.stream.position
+            );
+            *last = Some(*geometry);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]

@@ -3,9 +3,12 @@ use ashpd::desktop::screencast::{SourceType, Stream};
 #[derive(Debug, Clone)]
 pub struct SelectedStream {
     pub node_id: u32,
+    /// Stream size exactly as advertised by the portal, in its units: physical
+    /// mode pixels for monitors on current COSMIC portals, logical pixels for windows.
     pub width: f64,
     pub height: f64,
     pub is_window: bool,
+    /// Logical position of the shared monitor in the output layout, if known.
     pub stream_position: Option<(i32, i32)>,
     pub stream_id: Option<String>,
     pub mapping_id: Option<String>,
