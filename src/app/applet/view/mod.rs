@@ -9,6 +9,7 @@ use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, container, text};
 use cosmic::{Element, theme};
 
+use super::POPUP_SIZE;
 use super::{Applet, Message, Page, Phase};
 use crate::app::style as controls;
 
@@ -36,10 +37,21 @@ pub(super) fn popup(app: &Applet) -> Element<'_, Message> {
         )
         .push(widget::divider::horizontal::light())
         .push(footer(app));
+    // The panel popup is sized to whatever its content lays out to, with no
+    // height to fill, so its content is pinned to the popup size and only the
+    // body scrolls. A standalone window fills the window instead.
+    let (width, height) = if app.standalone {
+        (Length::Fill, Length::Fill)
+    } else {
+        (
+            Length::Fixed(POPUP_SIZE.0 as f32),
+            Length::Fixed(POPUP_SIZE.1 as f32),
+        )
+    };
     container(content)
         .padding(16)
-        .width(Length::Fill)
-        .height(Length::Fill)
+        .width(width)
+        .height(height)
         .into()
 }
 
