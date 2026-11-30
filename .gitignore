@@ -7,7 +7,13 @@ target/
 # IDE/editor settings
 .idea/
 .vscode/
-.github/instructions/*
+.github/instructions/
+**/.github/instructions/
+
+# AI agent context / browser snapshots
+.playwright-mcp/
+AGENTS.md
+.pi/
 
 # Temporary and backup files
 *~
